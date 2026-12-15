@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manual Referensi Lengkap Agamtama Engine 3.6</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --sidebar: #0f172a;
+    --sidebar-text: #e2e8f0;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #ff2d20;
+    --accent-soft: rgba(255, 45, 32, 0.08);
+    --border: #e2e8f0;
+    --code-bg: #1e293b;
+    --code-text: #f8fafc;
+    --inline-code-bg: #f1f5f9;
+    --inline-code-text: #be123c;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.65;
+    display: flex;
+    min-height: 100vh;
+  }
+  nav {
+    width: 280px;
+    background: var(--sidebar);
+    color: var(--sidebar-text);
+    padding: 24px 18px;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    overflow-y: auto;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 18px;
+    margin-bottom: 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+  }
+  .brand-badge {
+    background: var(--accent);
+    color: #fff;
+    font-family: Consolas, monospace;
+    font-weight: 800;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .brand-title { font-weight: 700; font-size: 16px; }
+  .brand-sub { font-size: 12px; color: #94a3b8; }
+  nav h3 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #94a3b8;
+    margin: 18px 0 8px 8px;
+  }
+  nav a {
+    display: block;
+    color: var(--sidebar-text);
+    text-decoration: none;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 13.5px;
+    transition: background 0.15s;
+  }
+  nav a:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  main {
+    margin-left: 280px;
+    padding: 36px 44px;
+    max-width: 1060px;
+    width: 100%;
+  }
+  header.top {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 28px;
+    margin-bottom: 28px;
+    border-left: 5px solid var(--accent);
+  }
+  header.top h1 { font-size: 28px; font-weight: 800; margin-bottom: 6px; }
+  header.top p { color: var(--muted); font-size: 15px; }
+  section {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 26px;
+    margin-bottom: 24px;
+  }
+  section h2 {
+    font-size: 20px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  section h3 {
+    font-size: 16px;
+    margin: 18px 0 8px;
+    color: #1e293b;
+  }
+  p { margin-bottom: 12px; color: #334155; font-size: 14.5px; }
+  ul { margin: 8px 0 14px 22px; color: #334155; font-size: 14.5px; }
+  li { margin-bottom: 6px; }
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    background: var(--inline-code-bg);
+    color: var(--inline-code-text);
+    padding: 2px 6px;
+    border-radius: 5px;
+    font-size: 13px;
+  }
+  pre {
+    background: var(--code-bg);
+    color: var(--code-text);
+    padding: 16px 18px;
+    border-radius: 10px;
+    overflow-x: auto;
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    margin: 12px 0 16px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 16px;
+    font-size: 13.5px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: #f1f5f9;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .note {
+    background: var(--accent-soft);
+    border-left: 4px solid var(--accent);
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 13.5px;
+    margin: 12px 0;
+  }
+  .badge-new {
+    display: inline-block;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+  .back-link {
+    display: inline-block;
+    margin-top: 10px;
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+    font-size: 13.5px;
+  }
+  .back-link:hover { text-decoration: underline; }
+  @media (max-width: 860px) {
+    body { flex-direction: column; }
+    nav { position: static; width: 100%; }
+    main { margin-left: 0; padding: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">
+    <div class="brand-badge">.agam</div>
+    <div>
+      <div class="brand-title">Agamtama Engine</div>
+      <div class="brand-sub">Manual Lengkap 3.6</div>
+    </div>
+  </div>
+  <h3>Dasar Bahasa</h3>
+  <a href="#tag-template">1. Tag Template &amp; Komentar</a>
+  <a href="#variabel">2. Variabel, Tipe &amp; Validasi</a>
+  <a href="#operator">3. Operator &amp; Logika</a>
+  <a href="#kontrol">4. Percabangan &amp; Perulangan</a>
+  <a href="#fungsi">5. Fungsi Kustom &amp; Sisipkan</a>
+  <h3>Web, Database &amp; Analitik</h3>
+  <a href="#respon">6. Output &amp; Respon HTTP</a>
+  <a href="#input">7. Input Query, POST, Upload &amp; HTTP</a>
+  <a href="#session">8. Session, Cookie, Hash &amp; CSRF</a>
+  <a href="#database">9. Database SQLite3 &amp; MySQL</a>
+  <a href="#analitik">10. Analitik Data, Chatbot &amp; LLM</a>
+  <a href="#sse">11. Real-Time SSE, HTTPS &amp; Log Watcher</a>
+  <a href="#cron-iot">12. Cron Harian &amp; Integrasi IoT</a>
+  <h3>Referensi Exhaustive</h3>
+  <a href="#statement">13. Semua Perintah (Statement)</a>
+  <a href="#builtin">14. Semua Fungsi Built-in</a>
+  <a href="#ini">15. Konfigurasi agam.ini &amp; SSL/TLS</a>
+  <a href="/">← Kembali ke Welcome</a>
+</nav>
+
+<main>
+  <header class="top">
+    <h1>Manual Referensi Agamtama Engine 3.6</h1>
+    <p>Dokumentasi lengkap seluruh perintah (<em>statement</em>), fungsi <em>built-in</em>, Bytecode VM, SQLite3 WAL &amp; MySQL/MariaDB, Session/CSRF, HTTPS/TLS, Analitik Lokal (RAB vs RAP &amp; Penjualan), Chatbot FAQ &amp; Kolaborasi LLM, Cron Harian, Log Watcher, Server-Sent Events (SSE), serta integrasi IoT/ESP32 sesuai arsitektur modular <code>main.c</code> &amp; modul <code>agam_*.c</code>.</p>
+    <a class="back-link" href="/">← Kembali ke Halaman Utama (index.agam)</a>
+  </header>
+
+  <section id="tag-template">
+    <h2>1. Tag Template &amp; Komentar</h2>
+    <p>File <code>.agam</code> dapat mencampurkan HTML biasa dengan blok kode Agamtama menggunakan tiga jenis tag pembuka dan penutup <code>@]</code>:</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Tag</th>
+          <th>Fungsi</th>
+          <th>Contoh</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>[@agam ... @]</code></td>
+          <td>Blok eksekusi pernyataan dan logika skrip Agamtama.</td>
+          <td><code>[@agam var x = 10 @]</code></td>
+        </tr>
+        <tr>
+          <td><code>[@= ekspresi @]</code></td>
+          <td>Shortcut mencetak ekspresi dengan auto-escape HTML (sama dengan <code>respon html</code>).</td>
+          <td><code>[@= nama_user @]</code></td>
+        </tr>
+        <tr>
+          <td><code>[@raw ekspresi @]</code></td>
+          <td>Shortcut mencetak ekspresi mentah tanpa escape HTML (sama dengan <code>respon raw</code>).</td>
+          <td><code>[@raw html_artikel @]</code></td>
+        </tr>
+      </tbody>
+    </table>
+    <p>Komentar satu baris di dalam blok <code>[@agam ... @]</code> dapat diawali dengan <code>//</code> atau tanda petik tunggal <code>'</code>.</p>
+<pre>&lt;!DOCTYPE html&gt;
+&lt;html&gt;
+&lt;body&gt;
+[@agam
+  // Komentar satu baris gaya C
+  ' Komentar satu baris gaya BASIC
+  let judul = "Halo Agamtama &lt;3.6&gt;"
+@]
+  &lt;h1&gt;[@= judul @]&lt;/h1&gt;
+&lt;/body&gt;
+&lt;/html&gt;</pre>
+  </section>
+
+  <section id="variabel">
+    <h2>2. Variabel, Tipe Data &amp; Validasi</h2>
+    <p>Agamtama mendukung deklarasi variabel <em>mutable</em> (dapat diubah) dan <em>immutable</em> (konstanta), tipe data primitif, serta struktur <code>List</code> dan <code>Map</code>.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Sintaks</th>
+          <th>Keterangan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>var nama = nilai</code> atau <code>dim nama = nilai</code></td>
+          <td>Mendeklarasikan variabel <em>mutable</em> yang nilainya dapat diubah kembali.</td>
+        </tr>
+        <tr>
+          <td><code>let nama = nilai</code> atau <code>const nama = nilai</code></td>
+          <td>Mendeklarasikan variabel tetap/konstanta (mengubahnya akan memicu runtime error).</td>
+        </tr>
+        <tr>
+          <td><code>var x as int maks 100 = 10</code></td>
+          <td>Anotasi tipe opsional (<code>int</code>/<code>integer</code>, <code>float</code>/<code>double</code>, <code>string</code>) dan batas panjang string <code>maks</code> (maksimal 65535).</td>
+        </tr>
+        <tr>
+          <td><code>wajib nama_var</code></td>
+          <td>Validasi input wajib isi; jika kosong otomatis diisi <code>"Tanpa_Input"</code> dan menandai <code>input_valid = 0</code> serta mengisi <code>pesan_error</code>.</td>
+        </tr>
+        <tr>
+          <td><code>rentang nilai 1 100</code></td>
+          <td>Membatasi nilai integer agar berada di antara batas minimum dan maksimum (jika di luar rentang, otomatis di-clamp dan menandai <code>input_valid = 0</code>).</td>
+        </tr>
+        <tr>
+          <td><code>[item1, item2]</code></td>
+          <td>Membuat <code>List</code> (array dinamis), diakses dengan indeks <code>daftar[0]</code> dan dapat diubah dengan <code>daftar[0] = nilai_baru</code>.</td>
+        </tr>
+        <tr>
+          <td><code>{"kunci": "nilai"}</code></td>
+          <td>Membuat <code>Map</code> (objek key-value), diakses/diubah dengan <code>data["kunci"]</code> atau notasi titik <code>data.kunci</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="note">
+      <strong>Wajib Diperhatikan:</strong> Variabel tujuan setelah kata kunci <code>ke</code> pada perintah <code>ambil_query</code>, <code>ambil_post</code>, <code>ambil_file</code>, <code>ambil_url</code>, <code>ambil_json</code>, <code>db_ambil</code>, <code>hash_pass</code>, dan <code>session_get</code> <strong>wajib</strong> sudah dideklarasikan sebelumnya memakai <code>var</code> atau <code>dim</code> (bukan <code>let</code>).
+    </div>
+    <p>Di awal eksekusi skrip utama (non-include), engine otomatis menyediakan variabel konteks bawaan: <code>input_valid</code>, <code>pesan_error</code>, <code>csrf_token</code>, <code>metode_http</code>, <code>upload_ok</code>, <code>uploaded_file</code>, <code>uploaded_path</code>, dan <code>upload_status</code>.</p>
+<pre>[@agam
+  var angka = 42
+  var harga = 15.5
+  let app = "Agamtama"
+  var hobi = ["Koding", "Membaca", "Musik"]
+  var profil = {"nama": "Ilyas", "kota": "Bekasi"}
+
+  respon html profil.nama
+  respon html hobi[0]
+@]</pre>
+  </section>
+
+  <section id="operator">
+    <h2>3. Operator Aritmatika, Perbandingan &amp; Logika</h2>
+    <ul>
+      <li><strong>Aritmatika &amp; String:</strong> <code>+</code> (penjumlahan atau penggabungan string otomatis), <code>-</code>, <code>*</code>, <code>/</code>, <code>%</code> (modulo), unary <code>-</code>.</li>
+      <li><strong>Perbandingan:</strong> <code>==</code>, <code>!=</code>, <code>&lt;&gt;</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&lt;=</code>.</li>
+      <li><strong>Logika:</strong> <code>dan</code> / <code>and</code>, <code>atau</code> / <code>or</code>, <code>bukan</code> / <code>not</code> (dengan evaluasi <em>short-circuit</em>).</li>
+      <li><strong>Literal Khusus:</strong> <code>true</code> (1), <code>false</code> (0), <code>null</code> (nil).</li>
+    </ul>
+  </section>
+
+  <section id="kontrol">
+    <h2>4. Percabangan &amp; Perulangan</h2>
+    <h3>Percabangan (If / ElseIf / Else / End If)</h3>
+    <p>Mendukung kata kunci bahasa Indonesia maupun Inggris: <code>if</code> / <code>jika</code>, <code>then</code> / <code>maka</code>, <code>elseif</code> / <code>elif</code> / <code>selain_jika</code>, <code>else</code> / <code>selainnya</code>, serta penutup <code>end if</code> atau <code>end</code>.</p>
+<pre>[@agam
+  var nilai = 85
+  jika nilai &gt;= 85 maka
+    respon html "Predikat A (Sangat Baik)"
+  selain_jika nilai &gt;= 75 maka
+    respon html "Predikat B (Baik)"
+  selainnya
+    respon html "Perlu remedial"
+  end if
+@]</pre>
+
+    <h3>Perulangan While, For (dengan Step) &amp; Break / Continue</h3>
+    <p>Mendukung <code>while</code> / <code>selama</code> ... <code>do</code> / <code>lakukan</code> ... <code>end while</code>, <code>for i = awal to akhir [step langkah] ... next [i]</code> (mendukung step positif maupun negatif), serta kontrol loop <code>break</code> / <code>keluar_loop</code> dan <code>continue</code> / <code>lanjutkan</code>.</p>
+<pre>[@agam
+  var i = 1
+  while i &lt;= 5 do
+    if i == 3 then
+      i = i + 1
+      continue
+    end if
+    if i == 5 then
+      break
+    end if
+    respon html "Iterasi while ke-" + i
+    i = i + 1
+  end while
+
+  // Hitung mundur dengan step negatif
+  for n = 3 to 1 step -1
+    respon html "Hitung mundur: " + n
+  next n
+@]</pre>
+  </section>
+
+  <section id="fungsi">
+    <h2>5. Fungsi Kustom &amp; Sisipkan File</h2>
+    <p>Fungsi didefinisikan dengan kata kunci <code>fungsi</code> (atau <code>function</code> / <code>sub</code>) maksimal 12 parameter, dengan isolasi <em>scope</em> variabel lokal (mendukung rekursi hingga 128 tingkat) dan mengembalikan nilai menggunakan <code>kembali</code> (atau <code>return</code>). Untuk memecah komponen halaman atau library, gunakan <code>sisipkan</code> (maksimum kedalaman penyisipan 8 tingkat).</p>
+<pre>[@agam
+  fungsi hitung_luas(p, l)
+    kembali p * l
+  end fungsi
+
+  var hasil = hitung_luas(8, 5)
+  respon html "Luas = " + hasil
+
+  // Menyisipkan file .agam lain dalam direktori aplikasi
+  // sisipkan "komponen/footer.agam"
+@]</pre>
+  </section>
+
+  <section id="respon">
+    <h2>6. Output &amp; Respon HTTP</h2>
+    <div class="note">
+      <strong>Penting:</strong> Untuk mencetak output ke halaman web, gunakan perintah <code>respon</code> (atau alias <code>cetak</code> / <code>tampilkan</code>).
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Perintah / Fungsi</th>
+          <th>Perilaku</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>respon html ekspresi</code></td>
+          <td>Mencetak nilai dengan meng-escape karakter HTML (<code>&lt;</code>, <code>&gt;</code>, <code>&amp;</code>, <code>"</code>, <code>'</code>) untuk mencegah XSS. (Alias: <code>cetak</code>, <code>tampilkan</code>).</td>
+        </tr>
+        <tr>
+          <td><code>respon raw ekspresi</code><br>atau <code>respon teks ekspresi</code></td>
+          <td>Mencetak nilai mentah apa adanya tanpa escape HTML.</td>
+        </tr>
+        <tr>
+          <td><code>respon json ekspresi</code></td>
+          <td>Mengubah <code>Content-Type</code> respons menjadi <code>application/json; charset=utf-8</code> dan mencetak JSON (List/Map otomatis diserialisasi ke JSON).</td>
+        </tr>
+        <tr>
+          <td><code>alih_ke "/halaman_tujuan"</code></td>
+          <td>Mengirim HTTP <code>302 Found</code> redirect ke URL tujuan (menolak injeksi CR/LF dan skema <code>javascript:</code>).</td>
+        </tr>
+        <tr>
+          <td><code>status_http(kode)</code></td>
+          <td>Fungsi built-in untuk mengatur kode status HTTP respons (rentang 100–599, misalnya 200, 201, 400, 401, 403, 404, 500).</td>
+        </tr>
+        <tr>
+          <td><code>header_http("Nama-Header", "Nilai")</code></td>
+          <td>Fungsi built-in untuk menambahkan atau menimpa header HTTP kustom (termasuk <code>Content-Type</code>) dengan proteksi injeksi CRLF.</td>
+        </tr>
+        <tr>
+          <td><code>berhenti()</code></td>
+          <td>Fungsi built-in untuk menghentikan eksekusi VM lebih awal pada skrip saat ini.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="input">
+    <h2>7. Input Query, Form POST, Upload File &amp; HTTP Client</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Sintaks</th>
+          <th>Keterangan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>ambil_query "nama" ke v_nama</code></td>
+          <td>Mengambil parameter URL query string (<code>?nama=...</code>) ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ambil_post "email" ke v_email</code></td>
+          <td>Mengambil data body POST (<code>application/x-www-form-urlencoded</code>, <code>multipart/form-data</code>, atau JSON object tingkat atas) ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ambil_file "foto" ke hasil_up</code><br>atau <code>ambil_file("foto")</code></td>
+          <td>Memproses upload file multipart dengan validasi ekstensi, ukuran, anti-ekstensi ganda berbahaya, dan <em>magic bytes</em>; mengembalikan Map <code>{"ok", "nama", "path", "info"}</code>.</td>
+        </tr>
+        <tr>
+          <td><code>ambil_url "https://..." ke res_http</code></td>
+          <td>Melakukan HTTP/HTTPS GET keluar menggunakan WinHTTP (dibatasi <code>max_url_resp_kb</code>).</td>
+        </tr>
+        <tr>
+          <td><code>kirim_json(url, data, [extra_headers])</code> <span class="badge-new">Baru</span></td>
+          <td>Mengirim HTTP/HTTPS <code>POST</code> dengan payload JSON (Map/List otomatis dikonversi ke JSON) via WinHTTP; mengembalikan Map <code>{"ok", "status", "body"}</code>.</td>
+        </tr>
+        <tr>
+          <td><code>ambil_json teks_json "kunci" ke val</code></td>
+          <td>Mengekstrak nilai key tingkat atas dari string JSON ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ambil_header("Nama-Header")</code> <span class="badge-new">Baru</span></td>
+          <td>Membaca nilai header HTTP tertentu dari request yang masuk (misalnya <code>"Authorization"</code> atau <code>"User-Agent"</code>).</td>
+        </tr>
+        <tr>
+          <td><code>metode_http()</code> / <code>body_mentah()</code></td>
+          <td>Mengembalikan metode HTTP request saat ini (<code>"GET"</code>, <code>"POST"</code>, dll.) dan string body mentah yang dikirim klien.</td>
+        </tr>
+      </tbody>
+    </table>
+<pre>[@agam
+  var kata_kunci = ""
+  var halaman = ""
+  var nama_post = ""
+
+  ambil_query "q" ke kata_kunci
+  ambil_query "page" ke halaman
+  ambil_post "nama" ke nama_post
+
+  let auth = ambil_header("Authorization")
+  respon html "Pencarian: " + kata_kunci + " (Hal: " + halaman + ")"
+@]</pre>
+  </section>
+
+  <section id="session">
+    <h2>8. Session, Cookie, Password Hash &amp; CSRF</h2>
+    <p>Agamtama otomatis membuat sesi (<code>AGAM_SESSID</code>) menggunakan CSPRNG (<code>BCryptGenRandom</code>) dan menyediakan variabel bawaan <code>csrf_token</code> serta <code>metode_http</code> di setiap request.</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Sintaks</th>
+          <th>Keterangan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>session_set "user" "ilyas"</code></td>
+          <td>Menyimpan pasangan key-value ke penyimpanan sesi server.</td>
+        </tr>
+        <tr>
+          <td><code>session_get "user" ke u_aktif</code></td>
+          <td>Membaca nilai sesi ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>session_hapus "user"</code></td>
+          <td>Menghapus satu key tertentu dari sesi aktif.</td>
+        </tr>
+        <tr>
+          <td><code>session_clear</code></td>
+          <td>Menghapus seluruh data sesi dan mengosongkan cookie sesi (alias: <code>hapus_semua_session</code>, <code>logout_session</code>).</td>
+        </tr>
+        <tr>
+          <td><code>set_cookie "tema" "gelap"</code></td>
+          <td>Menambahkan header <code>Set-Cookie</code> dengan atribut <code>HttpOnly; SameSite=Lax</code> (serta <code>; Secure</code> jika <code>X-Forwarded-Proto: https</code> atau mode SSL/TLS aktif).</td>
+        </tr>
+        <tr>
+          <td><code>hash_pass sandi_mentah ke sandi_hash</code></td>
+          <td>Menghasilkan hash password aman menggunakan PBKDF2-HMAC-SHA256 (100.000 iterasi, salt acak 16-byte) berformat <code>salt$hash</code>.</td>
+        </tr>
+        <tr>
+          <td><code>banding_aman(str_a, str_b)</code> <span class="badge-new">Baru</span></td>
+          <td>Membandingkan dua string secara <em>constant-time</em> (mencegah serangan <em>timing attack</em> saat verifikasi token/API key); mengembalikan <code>1</code> jika identik atau <code>0</code> jika berbeda.</td>
+        </tr>
+        <tr>
+          <td><code>csrf_token()</code> / <code>validasi_csrf()</code></td>
+          <td>Mengambil token CSRF sesi aktif dan memeriksa kecocokan header <code>X-CSRF-Token</code> atau parameter <code>_csrf</code> (mengembalikan <code>1</code> jika valid, <code>0</code> jika tidak).</td>
+        </tr>
+      </tbody>
+    </table>
+<pre>[@agam
+  var sandi_hash = ""
+  hash_pass "rahasia123" ke sandi_hash
+
+  session_set "user" "ilyas"
+  var u_aktif = ""
+  session_get "user" ke u_aktif
+  respon html "Sesi aktif: " + u_aktif
+@]</pre>
+  </section>
+
+  <section id="database">
+    <h2>9. Database SQLite3 &amp; MySQL / MariaDB</h2>
+    <p>Saat <code>db_buka</code> dipanggil untuk SQLite, Agamtama otomatis mengaktifkan mode <code>WAL</code>, <code>synchronous = NORMAL</code>, <code>temp_store = MEMORY</code>, <code>cache_size = -16384</code>, dan <code>busy_timeout</code>. Engine juga mendukung koneksi <strong>MySQL / MariaDB</strong> (saat dikompilasi dengan <code>-DAGAM_ENABLE_MYSQL</code> dan <code>-lmysqlclient</code> / <code>-lmariadb</code>) menggunakan seluruh API kueri, parameter binding, cursor, maupun transaksi yang seragam.</p>
+
+    <h3>A. Daftar Lengkap Perintah &amp; Fungsi Database (SQLite3 &amp; MySQL/MariaDB)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Sintaks / Fungsi</th>
+          <th>Keterangan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>db_buka "data.db"</code><br><code>db_buka "mysql"</code><br><code>db_buka "mysql://user:pass@host:3306/db"</code></td>
+          <td>Membuka koneksi SQLite lokal, atau membuka koneksi MySQL/MariaDB menggunakan kredensial default di <code>agam.ini</code> (<code>db_buka "mysql"</code>) maupun string URI <code>mysql://...</code> / <code>mariadb://...</code>.</td>
+        </tr>
+        <tr>
+          <td><code>mysql_buka(host, port, user, pass, db)</code> <span class="badge-new">Baru</span></td>
+          <td>Fungsi built-in membuka koneksi eksplisit ke server MySQL/MariaDB; mengembalikan <code>1</code> jika berhasil terhubung atau <code>0</code> jika gagal. (Contoh: <code>mysql_buka("127.0.0.1", 3306, "root", "rahasia", "toko_db")</code>).</td>
+        </tr>
+        <tr>
+          <td><code>db_jalan "SQL..."</code></td>
+          <td>Menjalankan pernyataan SQL langsung (DDL/DML seperti <code>CREATE TABLE</code>, <code>INSERT</code>, <code>UPDATE</code>, <code>DELETE</code>, atau <code>SELECT</code> yang dirender sebagai baris tabel HTML).</td>
+        </tr>
+        <tr>
+          <td><code>db_jalan_param(sql, p1, p2, ...)</code></td>
+          <td>Fungsi built-in menjalankan SQL terparameter (<code>?</code>) menggunakan prepared statement native (SQLite maupun <code>MYSQL_STMT</code>) untuk mencegah SQL Injection; mengembalikan <code>1</code> jika sukses atau <code>0</code> jika gagal.</td>
+        </tr>
+        <tr>
+          <td><code>db_kueri "q1" "SELECT * FROM ..."</code></td>
+          <td>Menyiapkan cursor kueri bernama <code>q1</code> (maksimal 16 cursor aktif sekaligus).</td>
+        </tr>
+        <tr>
+          <td><code>db_kueri_param("q1", sql, p1, ...)</code></td>
+          <td>Fungsi built-in menyiapkan cursor kueri terparameter (<code>?</code>) bernama <code>q1</code>; mengembalikan <code>1</code> jika sukses atau <code>0</code> jika gagal.</td>
+        </tr>
+        <tr>
+          <td><code>db_baris("q1")</code></td>
+          <td>Memajukan cursor <code>q1</code> ke baris berikutnya (mengembalikan <code>1</code> selama masih ada baris, atau <code>0</code> jika habis).</td>
+        </tr>
+        <tr>
+          <td><code>db_ambil "q1" "kolom_atau_idx" ke var_tujuan</code></td>
+          <td>Mengambil nilai kolom dari baris aktif berdasarkan nama kolom (misal <code>"nama"</code>) atau indeks kolom berbasis nol (misal <code>"0"</code>) ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>db_semua_json(sql, [p1, ...])</code></td>
+          <td>Fungsi built-in mengeksekusi <code>SELECT</code> (mendukung parameter opsional <code>?</code>) dan mengembalikan seluruh baris hasil langsung sebagai string JSON array (<code>[{"id":1,...}, ...]</code>).</td>
+        </tr>
+        <tr>
+          <td><code>db_transaksi_mulai()</code><br><code>db_transaksi_simpan()</code><br><code>db_transaksi_batal()</code></td>
+          <td>Fungsi built-in kontrol transaksi atomik pada SQLite maupun MySQL/MariaDB (<code>START TRANSACTION</code> / <code>BEGIN IMMEDIATE</code>, <code>COMMIT</code>, dan <code>ROLLBACK</code>).</td>
+        </tr>
+        <tr>
+          <td><code>cari_db([folder])</code><br>atau <code>daftar_db([folder])</code></td>
+          <td>Fungsi built-in memindai secara rekursif file database lokal (<code>.db</code>, <code>.sqlite</code>, <code>.sqlite3</code>) di dalam root aplikasi (default folder <code>"."</code>) dan mengembalikan <code>List</code> path relatif aman.</td>
+        </tr>
+        <tr>
+          <td><code>mysql_tutup()</code> / <code>db_tutup</code></td>
+          <td>Menutup seluruh cursor aktif serta memutus koneksi database (baik koneksi MySQL maupun SQLite).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>B. Contoh Lengkap SQLite3 (CRUD, Parameter &amp; Transaksi)</h3>
+<pre>[@agam
+  db_buka "aplikasi.db"
+  db_jalan "CREATE TABLE IF NOT EXISTS catatan (id INTEGER PRIMARY KEY AUTOINCREMENT, isi TEXT)"
+
+  db_transaksi_mulai()
+  let ok1 = db_jalan_param("INSERT INTO catatan (isi) VALUES (?)", "Belajar Agamtama 3.6")
+  let ok2 = db_jalan_param("INSERT INTO catatan (isi) VALUES (?)", "Mode WAL Aktif")
+  if ok1 == 1 dan ok2 == 1 then
+    db_transaksi_simpan()
+  else
+    db_transaksi_batal()
+  end if
+
+  var isi_row = ""
+  db_kueri "q_catatan" "SELECT id, isi FROM catatan ORDER BY id DESC"
+  while db_baris("q_catatan") do
+    db_ambil "q_catatan" "isi" ke isi_row
+    respon html "• " + isi_row
+  end while
+  db_tutup
+@]</pre>
+
+    <h3>C. Contoh Lengkap MySQL / MariaDB (3 Cara Koneksi, CRUD, Transaksi, Cursor &amp; JSON API)</h3>
+    <p>Setelah terhubung ke MySQL/MariaDB, seluruh fungsi <code>db_jalan</code>, <code>db_jalan_param</code>, <code>db_kueri</code>, <code>db_kueri_param</code>, <code>db_baris</code>, <code>db_ambil</code>, <code>db_semua_json</code>, serta transaksi otomatis berjalan langsung pada koneksi MySQL aktif:</p>
+<pre>[@agam
+  // --- CARA 1: Koneksi eksplisit via fungsi mysql_buka(host, port, user, pass, db) ---
+  let terhubung = mysql_buka("127.0.0.1", 3306, "root", "password_db", "inventory_db")
+
+  // --- CARA 2 (Alternatif): Koneksi via URI ---
+  // db_buka "mysql://root:password_db@127.0.0.1:3306/inventory_db"
+
+  // --- CARA 3 (Alternatif): Pakai kredensial mysql_* dari agam.ini ---
+  // db_buka "mysql"
+
+  if terhubung == 0 then
+    status_http(500)
+    respon html "Gagal terhubung ke server MySQL/MariaDB."
+    berhenti()
+  end if
+
+  // 1. Membuat tabel MySQL dengan AUTO_INCREMENT &amp; ENGINE=InnoDB
+  db_jalan "CREATE TABLE IF NOT EXISTS produk (id INT AUTO_INCREMENT PRIMARY KEY, kode VARCHAR(32) UNIQUE, nama VARCHAR(120), harga DOUBLE, stok INT) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+
+  // 2. Transaksi atomik + Prepared Statement (db_jalan_param)
+  db_transaksi_mulai()
+  let s1 = db_jalan_param("INSERT INTO produk (kode, nama, harga, stok) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE harga = VALUES(harga), stok = VALUES(stok)", "PRD-01", "Router WiFi 6", 650000, 15)
+  let s2 = db_jalan_param("INSERT INTO produk (kode, nama, harga, stok) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE harga = VALUES(harga), stok = VALUES(stok)", "PRD-02", "Switch Gigabit 8-Port", 320000, 24)
+  if s1 == 1 dan s2 == 1 then
+    db_transaksi_simpan()
+  else
+    db_transaksi_batal()
+  end if
+
+  // 3. Membaca data terparameter menggunakan Cursor (db_kueri_param + db_baris + db_ambil)
+  var v_kode = ""
+  var v_nama = ""
+  var v_harga = 0.0
+  var v_stok = 0
+
+  if db_kueri_param("q_mysql", "SELECT kode, nama, harga, stok FROM produk WHERE stok &gt;= ? ORDER BY id ASC", 5) == 1 then
+    while db_baris("q_mysql") do
+      db_ambil "q_mysql" "kode" ke v_kode
+      db_ambil "q_mysql" "nama" ke v_nama
+      db_ambil "q_mysql" "harga" ke v_harga
+      db_ambil "q_mysql" "stok" ke v_stok
+      respon html "[" + v_kode + "] " + v_nama + " - Rp " + v_harga + " (Stok: " + v_stok + ")"
+    end while
+  end if
+
+  // 4. Mengambil seluruh hasil langsung dalam format JSON array (db_semua_json)
+  let json_produk = db_semua_json("SELECT id, kode, nama, harga, stok FROM produk WHERE harga &gt; ?", 100000)
+  // Untuk endpoint API JSON, bisa langsung dicetak dengan:
+  // header_http("Content-Type", "application/json; charset=utf-8")
+  // respon raw json_produk
+
+  // 5. Menutup koneksi MySQL/MariaDB (mysql_tutup() atau db_tutup)
+  mysql_tutup()
+@]</pre>
+    <div class="note">
+      <strong>Catatan Kompilasi &amp; SSL MySQL:</strong> Jika server MySQL/MariaDB lokal Anda tidak memakai SSL atau menggunakan sertifikat self-signed, pastikan <code>mysql_ssl_disabled = 1</code> di <code>agam.ini</code>. Saat mengompilasi engine dari kode sumber, sertakan flag <code>-DAGAM_ENABLE_MYSQL</code> dan link library klien MySQL/MariaDB (<code>-lmysqlclient</code> atau <code>-lmariadb</code>).
+    </div>
+  </section>
+
+  <section id="analitik">
+    <h2>10. Mesin Analitik Data Lokal, Chatbot FAQ &amp; Kolaborasi LLM <span class="badge-new">Baru</span></h2>
+    <p>Agamtama 3.6 dilengkapi modul analitik bisnis lokal langsung di atas koneksi database yang sedang dibuka (<code>db_buka</code> atau <code>mysql_buka</code>), mesin pencocokan FAQ lokal, serta integrasi <em>hybrid</em> ke API LLM eksternal (Google Gemini, OpenAI, Groq, OpenRouter, atau Ollama).</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Fungsi Built-in</th>
+          <th>Keterangan &amp; Struktur Return (Map)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>analitik_rab_rap([sql_kustom], [limit])</code></td>
+          <td>Menganalisis varians anggaran konstruksi RAB vs RAP (default tabel <code>rab_rap_item</code> dengan kolom <code>kode_item, nama_item, satuan, volume_rab, harga_rab, volume_rap, harga_rap</code>). Mengembalikan Map berisi <code>total_rab</code>, <code>total_rap</code>, <code>total_selisih</code>, <code>total_varian_persen</code>, <code>jumlah_item</code>, <code>jumlah_over_budget</code>, <code>jumlah_efisien</code>, <code>jumlah_sesuai</code>, <code>ringkasan</code>, dan List <code>items</code>.</td>
+        </tr>
+        <tr>
+          <td><code>analitik_penjualan([sql_kustom], [batas_stok], [limit])</code></td>
+          <td>Menganalisis performa penjualan produk (default tabel <code>penjualan_detail</code> dengan kolom <code>kode_produk, nama_produk, qty, subtotal, stok</code>) serta menghasilkan rekomendasi otomatis (<em>Prioritas Restock</em>, <em>Top Seller Bundling</em>, <em>Slow Moving Promo</em>). Mengembalikan Map berisi <code>total_terjual</code>, <code>total_omzet</code>, <code>jumlah_produk</code>, <code>ringkasan</code>, List <code>produk</code>, dan List <code>saran</code>.</td>
+        </tr>
+        <tr>
+          <td><code>chatbot_lokal(pertanyaan, [sql_kb])</code></td>
+          <td>Mencocokkan pertanyaan pengguna terhadap basis pengetahuan lokal (default <code>SELECT pertanyaan, jawaban FROM faq_pengetahuan</code>) menggunakan pembobotan token. Mengembalikan Map <code>{"cocok", "skor", "topik", "jawaban"}</code>.</td>
+        </tr>
+        <tr>
+          <td><code>tanya_llm(prompt, [konteks_data], [provider], [endpoint], [api_key], [model])</code></td>
+          <td>Mengirim pertanyaan beserta konteks data fakta lokal ke API LLM (default mengikuti <code>ai_provider</code>, <code>ai_endpoint</code>, <code>ai_model</code>, <code>ai_api_key</code> di <code>agam.ini</code>). Mengembalikan Map <code>{"ok", "status_http", "provider", "teks", "raw"}</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+<pre>[@agam
+  db_buka "toko.db"
+  let laporan = analitik_penjualan("", 10, 5)
+  respon html laporan.ringkasan
+
+  // Kolaborasi hybrid: kirim ringkasan fakta lokal ke LLM untuk analisis naratif
+  let ai = tanya_llm("Berikan 3 strategi peningkatan margin berdasarkan data ini.", laporan.ringkasan)
+  if ai.ok == 1 then
+    respon html ai.teks
+  end if
+  db_tutup
+@]</pre>
+  </section>
+
+  <section id="sse">
+    <h2>11. Real-Time Server-Sent Events (SSE), HTTPS &amp; File Log Watcher</h2>
+    <p>Endpoint SSE bawaan server tersedia di <code>/events?channel=nama_channel</code> (atau parameter <code>?room=...</code>) dan berjalan pada <em>non-blocking</em> multiplex loop terpisah, baik di atas HTTP biasa maupun koneksi terenkripsi <strong>HTTPS/TLS</strong> (<code>https://localhost:8080/events</code>). Selain siaran manual, engine juga menjalankan <em>log watcher</em> latar belakang yang memantau perubahan file <code>*.log</code> di folder <code>logs/</code> dan menyiarkannya otomatis ke channel <code>log:&lt;namafile.log&gt;</code> dengan event <code>log_line</code>.</p>
+    <ul>
+      <li><strong>Dari Skrip Agamtama (Statement &amp; Fungsi):</strong>
+        <br><code>siarkan "chat" "Halo semua!"</code>
+        <br><code>siarkan_event "chat" "pesan_baru" {"user": "Ilyas", "teks": "Halo"}</code> (nilai List/Map otomatis diserialisasi ke JSON; juga tersedia sebagai fungsi <code>siarkan_event(channel, event_name, pesan)</code>)
+      </li>
+      <li><strong>Manajemen File Log dari Skrip Agamtama:</strong>
+        <br><code>tulis_log("app.log", "Server dimulai")</code> — menulis ulang isi file <code>logs/app.log</code>.
+        <br><code>tambah_log("app.log", "User login sukses")</code> — menambahkan baris baru (append) yang otomatis memicu broadcast SSE ke channel <code>log:app.log</code>.
+        <br><code>daftar_log(["logs"])</code> — mengembalikan <code>List</code> nama file <code>*.log</code> yang tersedia.
+        <br><code>baca_ekor_log("app.log", [150])</code> — membaca <code>N</code> baris terakhir dari file log.
+      </li>
+      <li><strong>Dari JavaScript di Browser:</strong></li>
+    </ul>
+<pre>const es = new EventSource('/events?channel=chat');
+es.onmessage = (e) =&gt; console.log('Pesan:', e.data);
+es.addEventListener('pesan_baru', (e) =&gt; console.log('Event:', JSON.parse(e.data)));
+
+// Mendengarkan perubahan real-time file logs/app.log
+const logEs = new EventSource('/events?channel=log:app.log');
+logEs.addEventListener('log_line', (e) =&gt; console.log('Log baru:', e.data));</pre>
+  </section>
+
+  <section id="cron-iot">
+    <h2>12. Penjadwal Harian (Cron) &amp; Integrasi IoT (ESP32) <span class="badge-new">Baru</span></h2>
+    <h3>Penjadwal Harian Otomatis (Built-in Daily Scheduler)</h3>
+    <p>Agamtama 3.6 menjalankan <em>background thread</em> penjadwal harian yang memeriksa waktu lokal server setiap 15 detik. Ketika jam dan menit cocok dengan <code>cron_jam</code> serta <code>cron_menit</code> di <code>agam.ini</code> (jika <code>cron_aktif = 1</code>), engine mengeksekusi skrip yang ditentukan pada <code>cron_script</code> (default <code>cron_harian.agam</code>) satu kali per hari dengan metode <code>CRON</code>.</p>
+
+    <h3>Integrasi IoT (ESP32 &amp; Mikrokontroler Ringan)</h3>
+    <ul>
+      <li><strong>Ingesti Telemetri Sensor (HTTP POST JSON / Form / Query):</strong> Mikrokontroler mengirim HTTP <code>POST</code> ke endpoint <code>.agam</code>. Data dapat dibaca dengan <code>ambil_post("suhu")</code> atau <code>ambil_json body_mentah() "suhu" ke suhu</code>, disimpan ke database menggunakan <code>db_jalan_param</code>, lalu disiarkan langsung ke dashboard web via <code>siarkan_event</code>.</li>
+      <li><strong>Respon JSON Ringkas &amp; Hemat Memori:</strong> Gunakan <code>respon json {"ok": 1, "relay": status_relay}</code> agar ESP32 menerima payload byte kecil tanpa overhead HTML, lengkap dengan kode status HTTP via <code>status_http(200)</code> atau <code>status_http(401)</code>.</li>
+    </ul>
+
+    <h3>Contoh Endpoint Penerima Data Sensor (<code>api_sensor.agam</code>)</h3>
+<pre>[@agam
+  var api_key = ""
+  ambil_query "key" ke api_key
+  if banding_aman(api_key, "RAHASIA_ESP32") == 0 then
+    status_http(401)
+    respon json {"ok": 0, "error": "Unauthorized"}
+    berhenti()
+  end if
+
+  // Ambil payload JSON dari ESP32: {"device":"esp32-ruang1","suhu":29.4,"kelembapan":68}
+  var dev = ""
+  var suhu = ""
+  var hum = ""
+  let raw = body_mentah()
+  ambil_json raw "device" ke dev
+  ambil_json raw "suhu" ke suhu
+  ambil_json raw "kelembapan" ke hum
+
+  db_buka "iot.db"
+  db_jalan "CREATE TABLE IF NOT EXISTS log_sensor (id INTEGER PRIMARY KEY AUTOINCREMENT, device TEXT, suhu REAL, hum REAL, waktu DATETIME DEFAULT CURRENT_TIMESTAMP)"
+  db_jalan_param("INSERT INTO log_sensor (device, suhu, hum) VALUES (?, ?, ?)", dev, ke_float(suhu), ke_float(hum))
+  db_tutup
+
+  // Siarkan ke dashboard web real-time di channel "iot_dashboard"
+  siarkan_event "iot_dashboard" "telemetry" {"device": dev, "suhu": ke_float(suhu), "kelembapan": ke_float(hum)}
+
+  // Balas ringkas untuk ESP32
+  respon json {"ok": 1, "pesan": "Tersimpan"}
+@]</pre>
+
+    <h3>Contoh Sketsa Arduino / ESP32 (Kirim Data Sensor)</h3>
+<pre>#include &lt;WiFi.h&gt;
+#include &lt;HTTPClient.h&gt;
+
+void kirimTelemetry(float suhu, float hum) {
+  if (WiFi.status() != WL_CONNECTED) return;
+  HTTPClient http;
+  http.begin("http://192.168.1.10:8080/api_sensor.agam?key=RAHASIA_ESP32");
+  http.addHeader("Content-Type", "application/json");
+
+  String payload = "{\"device\":\"esp32-ruang1\",\"suhu\":" + String(suhu, 1) + ",\"kelembapan\":" + String(hum, 1) + "}";
+  int httpCode = http.POST(payload);
+  if (httpCode &gt; 0) {
+    String respon = http.getString(); // {"ok":1,"pesan":"Tersimpan"}
+    Serial.println(respon);
+  }
+  http.end();
+}</pre>
+  </section>
+
+  <section id="statement">
+    <h2>13. Daftar Lengkap Semua Perintah (Statement) Bahasa Agamtama</h2>
+    <p>Tabel berikut merangkum seluruh kata kunci perintah tingkat pernyataan (<em>statement</em>) yang dikenali oleh parser/compiler Agamtama Runtime (<code>agam_compiler.c</code> &amp; <code>agam_vm.c</code>):</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Perintah / Sintaks Statement</th>
+          <th>Kategori</th>
+          <th>Deskripsi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>var nama [= nilai]</code> / <code>dim nama [= nilai]</code></td>
+          <td>Variabel</td>
+          <td>Deklarasi variabel <em>mutable</em> (mendukung <code>as int|float|string</code> dan <code>maks N</code>).</td>
+        </tr>
+        <tr>
+          <td><code>let nama = nilai</code> / <code>const nama = nilai</code></td>
+          <td>Variabel</td>
+          <td>Deklarasi konstanta <em>immutable</em>.</td>
+        </tr>
+        <tr>
+          <td><code>nama = nilai</code> / <code>arr[i] = nilai</code> / <code>map["k"] = nilai</code> / <code>map.k = nilai</code></td>
+          <td>Variabel</td>
+          <td>Penugasan nilai (<em>assignment</em>) ke variabel, elemen List, atau properti Map.</td>
+        </tr>
+        <tr>
+          <td><code>wajib nama_var</code></td>
+          <td>Validasi</td>
+          <td>Memastikan variabel string tidak kosong; jika kosong diisi <code>"Tanpa_Input"</code> dan menandai <code>input_valid = 0</code>.</td>
+        </tr>
+        <tr>
+          <td><code>rentang nama_var min maks</code></td>
+          <td>Validasi</td>
+          <td>Membatasi nilai integer pada rentang <code>min..maks</code>.</td>
+        </tr>
+        <tr>
+          <td><code>if|jika kondisi then|maka ... [elseif|elif|selain_jika kondisi then|maka ...] [else|selainnya ...] end [if]</code></td>
+          <td>Kontrol Alur</td>
+          <td>Percabangan kondisional multi-cabang.</td>
+        </tr>
+        <tr>
+          <td><code>while|selama kondisi do|lakukan ... end [while]</code></td>
+          <td>Kontrol Alur</td>
+          <td>Perulangan berbasis kondisi.</td>
+        </tr>
+        <tr>
+          <td><code>for var = awal to akhir [step langkah] ... next [var]</code></td>
+          <td>Kontrol Alur</td>
+          <td>Perulangan terhitung dengan dukungan langkah (<code>step</code>) positif maupun negatif.</td>
+        </tr>
+        <tr>
+          <td><code>break</code> / <code>keluar_loop</code> &amp; <code>continue</code> / <code>lanjutkan</code></td>
+          <td>Kontrol Alur</td>
+          <td>Menghentikan perulangan lebih awal atau melompat ke iterasi berikutnya di dalam <code>while</code> / <code>for</code>.</td>
+        </tr>
+        <tr>
+          <td><code>fungsi nama(p1, p2) ... end fungsi</code><br>(alias: <code>function</code>, <code>sub</code>)</td>
+          <td>Fungsi</td>
+          <td>Mendefinisikan fungsi kustom (maksimal 12 parameter) yang dapat dipanggil dari ekspresi maupun baris perintah.</td>
+        </tr>
+        <tr>
+          <td><code>kembali [ekspresi]</code> (alias: <code>return</code>)</td>
+          <td>Fungsi</td>
+          <td>Mengembalikan nilai dan keluar dari fungsi saat ini.</td>
+        </tr>
+        <tr>
+          <td><code>sisipkan "file.agam"</code></td>
+          <td>Modularitas</td>
+          <td>Menyisipkan dan mengeksekusi file <code>.agam</code> lain di dalam root aplikasi.</td>
+        </tr>
+        <tr>
+          <td><code>respon html ekspresi</code> (alias: <code>cetak</code>, <code>tampilkan</code>)</td>
+          <td>Output HTTP</td>
+          <td>Mencetak string dengan HTML-escaping otomatis.</td>
+        </tr>
+        <tr>
+          <td><code>respon raw ekspresi</code> / <code>respon teks ekspresi</code></td>
+          <td>Output HTTP</td>
+          <td>Mencetak string mentah tanpa escaping.</td>
+        </tr>
+        <tr>
+          <td><code>respon json ekspresi</code></td>
+          <td>Output HTTP</td>
+          <td>Mengatur header <code>Content-Type: application/json; charset=utf-8</code> dan mencetak output JSON.</td>
+        </tr>
+        <tr>
+          <td><code>alih_ke ekspresi_url</code></td>
+          <td>Output HTTP</td>
+          <td>Mengirim respons HTTP <code>302 Found</code> redirect ke URL tujuan.</td>
+        </tr>
+        <tr>
+          <td><code>ambil_query "kunci" ke var_tujuan</code></td>
+          <td>Input HTTP</td>
+          <td>Menyalin parameter query string ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ambil_post "kunci" ke var_tujuan</code></td>
+          <td>Input HTTP</td>
+          <td>Menyalin field body POST (form/multipart/JSON) ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ambil_file "field" ke var_tujuan</code></td>
+          <td>Upload</td>
+          <td>Menyimpan file upload multipart dan mengisi hasil Map ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ambil_url "https://..." ke var_tujuan</code></td>
+          <td>HTTP Client</td>
+          <td>Mengambil konten URL eksternal via WinHTTP GET ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ambil_json teks_json "kunci" ke var_tujuan</code></td>
+          <td>JSON</td>
+          <td>Mengekstrak nilai properti JSON tingkat atas ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>session_set "kunci" nilai</code></td>
+          <td>Session</td>
+          <td>Menyimpan data ke sesi server aktif.</td>
+        </tr>
+        <tr>
+          <td><code>session_get "kunci" ke var_tujuan</code></td>
+          <td>Session</td>
+          <td>Membaca data dari sesi server aktif ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>session_hapus "kunci"</code></td>
+          <td>Session</td>
+          <td>Menghapus satu entri dari sesi server aktif.</td>
+        </tr>
+        <tr>
+          <td><code>session_clear</code><br>(alias: <code>hapus_semua_session</code>, <code>logout_session</code>)</td>
+          <td>Session</td>
+          <td>Menghapus seluruh isi sesi aktif dan mereset cookie sesi di browser.</td>
+        </tr>
+        <tr>
+          <td><code>set_cookie "nama" nilai</code></td>
+          <td>Cookie</td>
+          <td>Mengirim header <code>Set-Cookie</code> aman (<code>HttpOnly; SameSite=Lax</code>).</td>
+        </tr>
+        <tr>
+          <td><code>hash_pass sandi_mentah ke var_hash</code></td>
+          <td>Keamanan</td>
+          <td>Menghasilkan hash PBKDF2-HMAC-SHA256 (<code>salt$hash</code>) ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>db_buka "file.db"</code> / <code>db_buka "mysql://..."</code></td>
+          <td>Database</td>
+          <td>Membuka koneksi database (SQLite3 mode WAL atau MySQL/MariaDB).</td>
+        </tr>
+        <tr>
+          <td><code>db_jalan "SQL..."</code></td>
+          <td>Database</td>
+          <td>Menjalankan pernyataan SQL langsung.</td>
+        </tr>
+        <tr>
+          <td><code>db_kueri "nama_cursor" "SELECT..."</code></td>
+          <td>Database</td>
+          <td>Membuka cursor pembacaan baris hasil kueri SQL.</td>
+        </tr>
+        <tr>
+          <td><code>db_ambil "nama_cursor" "kolom" ke var_tujuan</code></td>
+          <td>Database</td>
+          <td>Mengambil nilai kolom dari baris cursor aktif ke variabel tujuan (<code>var</code>).</td>
+        </tr>
+        <tr>
+          <td><code>db_tutup</code></td>
+          <td>Database</td>
+          <td>Menutup semua cursor aktif dan koneksi database.</td>
+        </tr>
+        <tr>
+          <td><code>siarkan "channel" pesan</code></td>
+          <td>Real-Time SSE</td>
+          <td>Menyiarkan pesan default SSE ke seluruh klien yang terhubung pada channel tersebut.</td>
+        </tr>
+        <tr>
+          <td><code>siarkan_event "channel" "nama_event" pesan</code></td>
+          <td>Real-Time SSE</td>
+          <td>Menyiarkan event bernama SSE ke seluruh klien pada channel tersebut.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="builtin">
+    <h2>14. Daftar Lengkap Semua Fungsi Built-in</h2>
+    <p>Seluruh fungsi ekspresi bawaan yang terdaftar di Virtual Machine Agamtama Runtime (<code>agam_vm.c</code> &amp; modul pendukungnya, dapat dipanggil di dalam ekspresi maupun langsung sebagai baris perintah):</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Fungsi Built-in</th>
+          <th>Kategori</th>
+          <th>Deskripsi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>panjang(x)</code></td>
+          <td>Koleksi &amp; String</td>
+          <td>Mengembalikan panjang string, jumlah elemen List, atau jumlah entri Map.</td>
+        </tr>
+        <tr>
+          <td><code>tambah(list, item)</code></td>
+          <td>List</td>
+          <td>Menambahkan elemen baru ke akhir <code>List</code> dan mengembalikan list tersebut.</td>
+        </tr>
+        <tr>
+          <td><code>hapus_indeks(list, idx)</code> <span class="badge-new">Baru</span></td>
+          <td>List</td>
+          <td>Menghapus elemen pada indeks ke-<code>idx</code> dari List dan mengembalikan elemen yang dihapus.</td>
+        </tr>
+        <tr>
+          <td><code>sisip_indeks(list, idx, nilai)</code> <span class="badge-new">Baru</span></td>
+          <td>List</td>
+          <td>Menyisipkan elemen baru pada posisi indeks <code>idx</code> di dalam List.</td>
+        </tr>
+        <tr>
+          <td><code>balik(list_atau_str)</code> <span class="badge-new">Baru</span></td>
+          <td>List &amp; String</td>
+          <td>Membalik urutan elemen List (mengembalikan List baru) atau membalik urutan karakter string.</td>
+        </tr>
+        <tr>
+          <td><code>urutkan(list)</code> <span class="badge-new">Baru</span></td>
+          <td>List</td>
+          <td>Mengembalikan salinan List baru yang telah diurutkan secara menaik (<em>ascending</em>).</td>
+        </tr>
+        <tr>
+          <td><code>cari_indeks(list_atau_str, target)</code> <span class="badge-new">Baru</span></td>
+          <td>List &amp; String</td>
+          <td>Mencari posisi indeks elemen di dalam List atau substring di dalam string (mengembalikan <code>-1</code> jika tidak ditemukan).</td>
+        </tr>
+        <tr>
+          <td><code>kunci_map(map)</code> / <code>ada_kunci(map, key)</code> <span class="badge-new">Baru</span></td>
+          <td>Map</td>
+          <td>Mengembalikan <code>List</code> seluruh nama key dari Map atau memeriksa keberadaan key (<code>1</code> / <code>0</code>).</td>
+        </tr>
+        <tr>
+          <td><code>ke_int(x)</code>, <code>ke_float(x)</code>, <code>ke_string(x)</code></td>
+          <td>Konversi Tipe</td>
+          <td>Konversi nilai ke integer, float (double), atau string.</td>
+        </tr>
+        <tr>
+          <td><code>trim(s)</code></td>
+          <td>String</td>
+          <td>Menghapus spasi, tab, dan baris baru di awal serta akhir string.</td>
+        </tr>
+        <tr>
+          <td><code>huruf_besar(s)</code> / <code>huruf_kecil(s)</code> <span class="badge-new">Baru</span></td>
+          <td>String</td>
+          <td>Mengubah seluruh karakter ASCII pada string menjadi huruf kapital atau huruf kecil.</td>
+        </tr>
+        <tr>
+          <td><code>potong(s, mulai, jumlah)</code></td>
+          <td>String</td>
+          <td>Mengambil substring mulai indeks ke-<code>mulai</code> sebanyak <code>jumlah</code> karakter.</td>
+        </tr>
+        <tr>
+          <td><code>ganti(s, cari, pengganti)</code></td>
+          <td>String</td>
+          <td>Mengganti seluruh kemunculan substring <code>cari</code> dengan <code>pengganti</code>.</td>
+        </tr>
+        <tr>
+          <td><code>pecah(s, pemisah)</code> / <code>gabung(list, pemisah)</code></td>
+          <td>String &amp; List</td>
+          <td>Memecah string menjadi <code>List</code> atau menggabungkan elemen <code>List</code> menjadi string.</td>
+        </tr>
+        <tr>
+          <td><code>mutlak(x)</code>, <code>pangkat(base, exp)</code>, <code>akar(x)</code>, <code>acak(min, max)</code> <span class="badge-new">Baru</span></td>
+          <td>Matematika</td>
+          <td>Nilai absolut, perpangkatan bilangan bulat, akar kuadrat, dan bilangan acak kriptografis (CSPRNG) dalam rentang <code>min..max</code>.</td>
+        </tr>
+        <tr>
+          <td><code>ke_json(val)</code> / <code>escape_json(s)</code></td>
+          <td>JSON</td>
+          <td>Mengonversi nilai/List/Map menjadi string JSON valid atau meng-escape karakter khusus JSON.</td>
+        </tr>
+        <tr>
+          <td><code>bersih_sql(s)</code></td>
+          <td>Keamanan SQL</td>
+          <td>Menggandakan tanda kutip tunggal (<code>'</code> menjadi <code>''</code>) untuk sanitasi string SQL.</td>
+        </tr>
+        <tr>
+          <td><code>csrf_token()</code> / <code>validasi_csrf()</code></td>
+          <td>Keamanan</td>
+          <td>Mengambil token CSRF sesi aktif dan memvalidasi token masuk (header <code>X-CSRF-Token</code> atau field <code>_csrf</code>).</td>
+        </tr>
+        <tr>
+          <td><code>banding_aman(str_a, str_b)</code> <span class="badge-new">Baru</span></td>
+          <td>Keamanan</td>
+          <td>Perbandingan string <em>constant-time</em> untuk mencegah serangan timing side-channel.</td>
+        </tr>
+        <tr>
+          <td><code>metode_http()</code> / <code>body_mentah()</code> / <code>ambil_header(nama)</code></td>
+          <td>Request HTTP</td>
+          <td>Mengembalikan metode HTTP, isi body mentah request, atau nilai header HTTP request tertentu.</td>
+        </tr>
+        <tr>
+          <td><code>status_http(kode)</code> / <code>header_http(nama, nilai)</code> / <code>berhenti()</code></td>
+          <td>Respon HTTP</td>
+          <td>Mengatur kode status HTTP, menambah/menimpa header HTTP kustom, atau menghentikan eksekusi VM lebih awal.</td>
+        </tr>
+        <tr>
+          <td><code>kirim_json(url, data, [extra_headers])</code> <span class="badge-new">Baru</span></td>
+          <td>HTTP Client</td>
+          <td>Mengirim request HTTP/HTTPS POST JSON keluar dan mengembalikan Map <code>{"ok", "status", "body"}</code>.</td>
+        </tr>
+        <tr>
+          <td><code>ambil_file(field)</code></td>
+          <td>Upload</td>
+          <td>Memproses upload file multipart dan mengembalikan Map <code>{"ok", "nama", "path", "info"}</code>.</td>
+        </tr>
+        <tr>
+          <td><code>cari_db([folder])</code> / <code>daftar_db([folder])</code></td>
+          <td>Database</td>
+          <td>Memindai secara rekursif file database (<code>.db</code>, <code>.sqlite</code>, <code>.sqlite3</code>) dan mengembalikan <code>List</code> path relatif aman.</td>
+        </tr>
+        <tr>
+          <td><code>db_jalan_param(sql, p1, ...)</code></td>
+          <td>Database</td>
+          <td>Eksekusi query terparameter (<code>?</code>) pada SQLite atau MySQL; mengembalikan <code>1</code> jika sukses atau <code>0</code> jika gagal.</td>
+        </tr>
+        <tr>
+          <td><code>db_kueri_param(q, sql, p1, ...)</code></td>
+          <td>Database</td>
+          <td>Menyiapkan cursor kueri terparameter bernama <code>q</code> (SQLite/MySQL); mengembalikan <code>1</code> jika sukses atau <code>0</code> jika gagal.</td>
+        </tr>
+        <tr>
+          <td><code>db_baris(q)</code></td>
+          <td>Database</td>
+          <td>Memajukan cursor <code>q</code> ke baris berikutnya (mengembalikan <code>1</code> selama masih ada data).</td>
+        </tr>
+        <tr>
+          <td><code>db_semua_json(sql, [p1, ...])</code></td>
+          <td>Database</td>
+          <td>Mengeksekusi SELECT (dengan parameter opsional) pada SQLite/MySQL dan mengembalikan seluruh hasil dalam bentuk JSON array string.</td>
+        </tr>
+        <tr>
+          <td><code>db_transaksi_mulai()</code><br><code>db_transaksi_simpan()</code><br><code>db_transaksi_batal()</code></td>
+          <td>Database</td>
+          <td>Kontrol transaksi database SQLite maupun MySQL (<code>BEGIN IMMEDIATE</code> / <code>START TRANSACTION</code>, <code>COMMIT</code>, <code>ROLLBACK</code>).</td>
+        </tr>
+        <tr>
+          <td><code>mysql_buka(host, port, user, pass, db)</code> / <code>mysql_tutup()</code> <span class="badge-new">Baru</span></td>
+          <td>Database MySQL</td>
+          <td>Membuka koneksi langsung ke server MySQL/MariaDB (mengembalikan <code>1</code> jika sukses, <code>0</code> jika gagal) atau menutup koneksi aktif.</td>
+        </tr>
+        <tr>
+          <td><code>analitik_rab_rap([sql], [limit])</code> <span class="badge-new">Baru</span></td>
+          <td>Analitik Data</td>
+          <td>Menghitung varians RAB vs RAP konstruksi dan mengembalikan Map ringkasan serta rincian item.</td>
+        </tr>
+        <tr>
+          <td><code>analitik_penjualan([sql], [batas_stok], [limit])</code> <span class="badge-new">Baru</span></td>
+          <td>Analitik Data</td>
+          <td>Menganalisis omzet, produk terlaris, dan menghasilkan saran restock/promosi otomatis.</td>
+        </tr>
+        <tr>
+          <td><code>chatbot_lokal(pertanyaan, [sql_kb])</code> <span class="badge-new">Baru</span></td>
+          <td>Analitik &amp; FAQ</td>
+          <td>Mencocokkan pertanyaan pengguna terhadap tabel FAQ lokal berdasarkan skor kemiripan token.</td>
+        </tr>
+        <tr>
+          <td><code>tanya_llm(prompt, [konteks], [provider], [endpoint], [api_key], [model])</code> <span class="badge-new">Baru</span></td>
+          <td>Kolaborasi AI</td>
+          <td>Mengirim prompt beserta konteks data lokal ke API Gemini atau OpenAI-compatible dan mengembalikan Map respons.</td>
+        </tr>
+        <tr>
+          <td><code>siarkan_event(channel, event_name, pesan)</code></td>
+          <td>Real-Time SSE</td>
+          <td>Mengirim event SSE bernama ke channel tertentu dari pemanggilan fungsi.</td>
+        </tr>
+        <tr>
+          <td><code>tulis_log(file_log, teks)</code> / <code>tambah_log(file_log, teks)</code></td>
+          <td>Logging</td>
+          <td>Menulis ulang (overwrite) atau menambahkan (append) baris ke file <code>*.log</code> di folder <code>logs/</code>.</td>
+        </tr>
+        <tr>
+          <td><code>daftar_log([folder])</code> / <code>baca_ekor_log(file_log, [maks_baris])</code></td>
+          <td>Logging</td>
+          <td>Mengambil daftar file <code>*.log</code> dalam folder (default <code>"logs"</code>) atau membaca <code>maks_baris</code> baris terakhir (default <code>150</code>).</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="ini">
+    <h2>15. Konfigurasi Server (<code>agam.ini</code>), Hot-Reload &amp; SSL/TLS</h2>
+    <p>Saat server pertama kali dijalankan, file <code>agam.ini</code> otomatis dibuat jika belum ada dengan parameter default lengkap sesuai <code>agam_core.c</code>:</p>
+<pre>; Konfigurasi Agamtama Runtime (Siap Data Besar &amp; Real-Time)
+port = 8080
+session_ttl_sec = 3600
+upload_max_kb = 8192
+upload_video_max_kb = 51200
+upload_allowed_ext = .jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.ogg,.mp3,.wav,.zip,.pdf,.txt,.csv,.json
+upload_dir = uploads
+max_script_kb = 512
+max_req_kb = 16384
+max_html_kb = 16384
+max_url_resp_kb = 1024
+sse_send_cap_kb = 256
+sse_max_msg_kb = 128
+db_busy_timeout_ms = 5000
+debug_error = 0
+cron_aktif = 1
+cron_jam = 20
+cron_menit = 0
+cron_script = cron_harian.agam
+ssl_enable = 0
+ssl_cert = cert.pem
+ssl_key = key.pem
+mysql_host = 127.0.0.1
+mysql_port = 3306
+mysql_user = root
+mysql_pass =
+mysql_db =
+mysql_ssl_disabled = 0
+analitik_max_baris = 100
+ai_provider = gemini
+ai_endpoint = https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent
+ai_model = gemini-2.5-flash
+ai_api_key =
+ai_timeout_ms = 15000</pre>
+
+    <h3>Hot-Reload Konfigurasi Otomatis</h3>
+    <p>Agamtama memantau perubahan <em>timestamp</em> file <code>agam.ini</code> secara otomatis dan <em>thread-safe</em> (<code>agam_get_config_snapshot</code>). Sebagian besar parameter—seperti <code>debug_error</code>, <code>sse_send_cap_kb</code>, <code>sse_max_msg_kb</code>, batas ukuran upload/request, <code>db_busy_timeout_ms</code>, pengaturan <code>cron_*</code>, <code>mysql_*</code>, dan pengaturan <code>ai_*</code>—akan langsung diterapkan pada request/operasi berikutnya <strong>tanpa perlu me-restart server</strong>. Hanya <code>port</code> dan sertifikat SSL/TLS yang dimuat saat proses server dimulai.</p>
+
+    <h3>Mengaktifkan HTTPS / SSL/TLS</h3>
+    <ul>
+      <li><strong>Kompilasi dengan Dukungan OpenSSL:</strong> Sertakan flag <code>-DAGAM_ENABLE_SSL</code> beserta header dan library OpenSSL (<code>-lssl -lcrypto</code>) saat mengompilasi <code>main.c</code> dan modul <code>agam_*.c</code>.</li>
+      <li><strong>Konfigurasi Sertifikat di <code>agam.ini</code>:</strong> Atur <code>ssl_enable = 1</code>, lalu arahkan <code>ssl_cert</code> dan <code>ssl_key</code> ke file sertifikat serta private key berformat PEM (misalnya <code>cert.pem</code> dan <code>key.pem</code>). Saat server berjalan, akses melalui <code>https://localhost:8080</code>.</li>
+    </ul>
+
+    <div class="note">
+      Ubah <code>debug_error = 1</code> di <code>agam.ini</code> selama masa pengembangan agar detail nama file dan nomor baris error skrip tampil langsung di browser. Pastikan mengembalikannya ke <code>0</code> saat aplikasi berjalan di produksi.
+    </div>
+  </section>
+</main>
+
+</body>
+</html>
