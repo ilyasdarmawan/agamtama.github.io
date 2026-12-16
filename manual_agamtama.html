@@ -812,7 +812,7 @@ void kirimTelemetry(float suhu, float hum) {
   http.begin("http://192.168.1.10:8080/api_sensor.agam?key=RAHASIA_ESP32");
   http.addHeader("Content-Type", "application/json");
 
-  String payload = "{\"device\":\"esp32-ruang1\",\"suhu\":" + String(suhu, 1) + ",\"kelembapan\":" + String(hum, 1) + "}";
+  String payload = "{"device":"esp32-ruang1","suhu":" + String(suhu, 1) + ","kelembapan":" + String(hum, 1) + "}";
   int httpCode = http.POST(payload);
   if (httpCode &gt; 0) {
     String respon = http.getString(); // {"ok":1,"pesan":"Tersimpan"}
@@ -1031,32 +1031,32 @@ void kirimTelemetry(float suhu, float hum) {
           <td>Menambahkan elemen baru ke akhir <code>List</code> dan mengembalikan list tersebut.</td>
         </tr>
         <tr>
-          <td><code>hapus_indeks(list, idx)</code> <span class="badge-new">Baru</span></td>
+          <td><code>hapus_indeks(list, idx)</code></td>
           <td>List</td>
           <td>Menghapus elemen pada indeks ke-<code>idx</code> dari List dan mengembalikan elemen yang dihapus.</td>
         </tr>
         <tr>
-          <td><code>sisip_indeks(list, idx, nilai)</code> <span class="badge-new">Baru</span></td>
+          <td><code>sisip_indeks(list, idx, nilai)</code></td>
           <td>List</td>
           <td>Menyisipkan elemen baru pada posisi indeks <code>idx</code> di dalam List.</td>
         </tr>
         <tr>
-          <td><code>balik(list_atau_str)</code> <span class="badge-new">Baru</span></td>
+          <td><code>balik(list_atau_str)</code></td>
           <td>List &amp; String</td>
           <td>Membalik urutan elemen List (mengembalikan List baru) atau membalik urutan karakter string.</td>
         </tr>
         <tr>
-          <td><code>urutkan(list)</code> <span class="badge-new">Baru</span></td>
+          <td><code>urutkan(list)</code></td>
           <td>List</td>
           <td>Mengembalikan salinan List baru yang telah diurutkan secara menaik (<em>ascending</em>).</td>
         </tr>
         <tr>
-          <td><code>cari_indeks(list_atau_str, target)</code> <span class="badge-new">Baru</span></td>
+          <td><code>cari_indeks(list_atau_str, target)</code></td>
           <td>List &amp; String</td>
           <td>Mencari posisi indeks elemen di dalam List atau substring di dalam string (mengembalikan <code>-1</code> jika tidak ditemukan).</td>
         </tr>
         <tr>
-          <td><code>kunci_map(map)</code> / <code>ada_kunci(map, key)</code> <span class="badge-new">Baru</span></td>
+          <td><code>kunci_map(map)</code> / <code>ada_kunci(map, key)</code></td>
           <td>Map</td>
           <td>Mengembalikan <code>List</code> seluruh nama key dari Map atau memeriksa keberadaan key (<code>1</code> / <code>0</code>).</td>
         </tr>
@@ -1071,7 +1071,7 @@ void kirimTelemetry(float suhu, float hum) {
           <td>Menghapus spasi, tab, dan baris baru di awal serta akhir string.</td>
         </tr>
         <tr>
-          <td><code>huruf_besar(s)</code> / <code>huruf_kecil(s)</code> <span class="badge-new">Baru</span></td>
+          <td><code>huruf_besar(s)</code> / <code>huruf_kecil(s)</code></td>
           <td>String</td>
           <td>Mengubah seluruh karakter ASCII pada string menjadi huruf kapital atau huruf kecil.</td>
         </tr>
@@ -1091,9 +1091,19 @@ void kirimTelemetry(float suhu, float hum) {
           <td>Memecah string menjadi <code>List</code> atau menggabungkan elemen <code>List</code> menjadi string.</td>
         </tr>
         <tr>
-          <td><code>mutlak(x)</code>, <code>pangkat(base, exp)</code>, <code>akar(x)</code>, <code>acak(min, max)</code> <span class="badge-new">Baru</span></td>
+          <td><code>mutlak(x)</code>, <code>pangkat(base, exp)</code>, <code>akar(x)</code>, <code>bulatkan(x, [desimal])</code> <span class="badge-new">Baru</span>, <code>acak(min, max)</code></td>
           <td>Matematika</td>
-          <td>Nilai absolut, perpangkatan bilangan bulat, akar kuadrat, dan bilangan acak kriptografis (CSPRNG) dalam rentang <code>min..max</code>.</td>
+          <td>Nilai absolut, perpangkatan bilangan bulat, akar kuadrat, pembulatan angka desimal (<em>half away from zero</em>, default 0 digit desimal), dan bilangan acak kriptografis (CSPRNG) dalam rentang <code>min..max</code>.</td>
+        </tr>
+        <tr>
+          <td><code>waktu_unix()</code> <span class="badge-new">Baru</span></td>
+          <td>Waktu &amp; ID</td>
+          <td>Mengembalikan timestamp Unix saat ini dalam detik (bilangan bulat 64-bit sejak 1 Jan 1970 UTC).</td>
+        </tr>
+        <tr>
+          <td><code>uuid_acak()</code> <span class="badge-new">Baru</span></td>
+          <td>Waktu &amp; ID</td>
+          <td>Menghasilkan UUID v4 acak berbasis CSPRNG (<code>BCryptGenRandom</code>) berformat standar 36 karakter (contoh: <code>"550e8400-e29b-41d4-a716-446655440000"</code>).</td>
         </tr>
         <tr>
           <td><code>ke_json(val)</code> / <code>escape_json(s)</code></td>
@@ -1111,7 +1121,7 @@ void kirimTelemetry(float suhu, float hum) {
           <td>Mengambil token CSRF sesi aktif dan memvalidasi token masuk (header <code>X-CSRF-Token</code> atau field <code>_csrf</code>).</td>
         </tr>
         <tr>
-          <td><code>banding_aman(str_a, str_b)</code> <span class="badge-new">Baru</span></td>
+          <td><code>banding_aman(str_a, str_b)</code></td>
           <td>Keamanan</td>
           <td>Perbandingan string <em>constant-time</em> untuk mencegah serangan timing side-channel.</td>
         </tr>
@@ -1126,7 +1136,7 @@ void kirimTelemetry(float suhu, float hum) {
           <td>Mengatur kode status HTTP, menambah/menimpa header HTTP kustom, atau menghentikan eksekusi VM lebih awal.</td>
         </tr>
         <tr>
-          <td><code>kirim_json(url, data, [extra_headers])</code> <span class="badge-new">Baru</span></td>
+          <td><code>kirim_json(url, data, [extra_headers])</code></td>
           <td>HTTP Client</td>
           <td>Mengirim request HTTP/HTTPS POST JSON keluar dan mengembalikan Map <code>{"ok", "status", "body"}</code>.</td>
         </tr>
@@ -1166,27 +1176,27 @@ void kirimTelemetry(float suhu, float hum) {
           <td>Kontrol transaksi database SQLite maupun MySQL (<code>BEGIN IMMEDIATE</code> / <code>START TRANSACTION</code>, <code>COMMIT</code>, <code>ROLLBACK</code>).</td>
         </tr>
         <tr>
-          <td><code>mysql_buka(host, port, user, pass, db)</code> / <code>mysql_tutup()</code> <span class="badge-new">Baru</span></td>
+          <td><code>mysql_buka(host, port, user, pass, db)</code> / <code>mysql_tutup()</code></td>
           <td>Database MySQL</td>
           <td>Membuka koneksi langsung ke server MySQL/MariaDB (mengembalikan <code>1</code> jika sukses, <code>0</code> jika gagal) atau menutup koneksi aktif.</td>
         </tr>
         <tr>
-          <td><code>analitik_rab_rap([sql], [limit])</code> <span class="badge-new">Baru</span></td>
+          <td><code>analitik_rab_rap([sql], [limit])</code></td>
           <td>Analitik Data</td>
           <td>Menghitung varians RAB vs RAP konstruksi dan mengembalikan Map ringkasan serta rincian item.</td>
         </tr>
         <tr>
-          <td><code>analitik_penjualan([sql], [batas_stok], [limit])</code> <span class="badge-new">Baru</span></td>
+          <td><code>analitik_penjualan([sql], [batas_stok], [limit])</code></td>
           <td>Analitik Data</td>
           <td>Menganalisis omzet, produk terlaris, dan menghasilkan saran restock/promosi otomatis.</td>
         </tr>
         <tr>
-          <td><code>chatbot_lokal(pertanyaan, [sql_kb])</code> <span class="badge-new">Baru</span></td>
+          <td><code>chatbot_lokal(pertanyaan, [sql_kb])</code></td>
           <td>Analitik &amp; FAQ</td>
           <td>Mencocokkan pertanyaan pengguna terhadap tabel FAQ lokal berdasarkan skor kemiripan token.</td>
         </tr>
         <tr>
-          <td><code>tanya_llm(prompt, [konteks], [provider], [endpoint], [api_key], [model])</code> <span class="badge-new">Baru</span></td>
+          <td><code>tanya_llm(prompt, [konteks], [provider], [endpoint], [api_key], [model])</code></td>
           <td>Kolaborasi AI</td>
           <td>Mengirim prompt beserta konteks data lokal ke API Gemini atau OpenAI-compatible dan mengembalikan Map respons.</td>
         </tr>
