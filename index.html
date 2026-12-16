@@ -76,7 +76,7 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: 24px;
       font-size: 14px;
       color: var(--muted);
       font-weight: 500;
@@ -150,7 +150,7 @@
       display: inline-flex;
       align-items: center;
       gap: 10px;
-      padding: 14px 24px;
+      padding: 14px 26px;
       border-radius: 12px;
       font-weight: 700;
       font-size: 15px;
@@ -412,7 +412,7 @@
       flex-wrap: wrap;
       gap: 14px;
     }
-    .foot-links { display: flex; gap: 20px; flex-wrap: wrap; }
+    .foot-links { display: flex; gap: 20px; }
     .foot-links a:hover { color: #fff; }
   </style>
 </head>
@@ -429,7 +429,6 @@
         <a href="#contoh">Contoh Kode</a>
         <a href="#ai-prompt">AI Assistant</a>
         <a href="manual_agamtama.html">Manual 3.6</a>
-        <a href="https://github.com/ilyasdarmawan/agamtama.github.io" target="_blank" rel="noopener noreferrer">Source Code</a>
         <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="nav-cta">Unduh v3.6</a>
       </nav>
     </div>
@@ -451,10 +450,6 @@
           <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="btn btn-primary">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             Unduh agamtama_v3.zip
-          </a>
-          <a href="https://github.com/ilyasdarmawan/agamtama.github.io" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-            Source Code di GitHub
           </a>
           <a href="manual_agamtama.html" class="btn btn-secondary">
             Baca Manual Lengkap &rarr;
@@ -492,11 +487,13 @@
             <div id="tab-db" class="code-panel"><pre><span class="tok-tag">[@agam</span>
   <span class="tok-com">// Mendukung SQLite3 (WAL otomatis) &amp; MySQL/MariaDB dengan sintaks seragam</span>
   <span class="tok-kw">db_buka</span> <span class="tok-str">"toko.db"</span>
-  <span class="tok-kw">db_jalan</span> <span class="tok-str">"CREATE TABLE IF NOT EXISTS produk (id INTEGER PRIMARY KEY, nama TEXT, harga REAL)"</span>
+  <span class="tok-kw">db_jalan</span> <span class="tok-str">"CREATE TABLE IF NOT EXISTS produk (id TEXT PRIMARY KEY, nama TEXT, harga REAL, dibuat INT)"</span>
 
-  <span class="tok-com">// Transaksi atomik &amp; Prepared Statement anti SQL-Injection</span>
+  <span class="tok-com">// Transaksi atomik, UUID v4 acak &amp; Prepared Statement anti SQL-Injection</span>
+  <span class="tok-kw">let</span> id_baru = <span class="tok-fn">uuid_acak</span>()
+  <span class="tok-kw">let</span> harga_bulat = <span class="tok-fn">bulatkan</span>(650000.456, 2)
   <span class="tok-fn">db_transaksi_mulai</span>()
-  <span class="tok-fn">db_jalan_param</span>(<span class="tok-str">"INSERT INTO produk (nama, harga) VALUES (?, ?)"</span>, <span class="tok-str">"Router WiFi 6"</span>, 650000)
+  <span class="tok-fn">db_jalan_param</span>(<span class="tok-str">"INSERT INTO produk (id, nama, harga, dibuat) VALUES (?, ?, ?, ?)"</span>, id_baru, <span class="tok-str">"Router WiFi 6"</span>, harga_bulat, <span class="tok-fn">waktu_unix</span>())
   <span class="tok-fn">db_transaksi_simpan</span>()
 
   <span class="tok-com">// Ekspor langsung ke JSON API</span>
@@ -522,7 +519,7 @@
   <span class="tok-kw">ambil_json</span> <span class="tok-fn">body_mentah</span>() <span class="tok-str">"suhu"</span> <span class="tok-kw">ke</span> suhu
 
   <span class="tok-com">// Siarkan langsung ke dashboard browser via /events?channel=iot</span>
-  <span class="tok-kw">siarkan_event</span> <span class="tok-str">"iot"</span> <span class="tok-str">"telemetry"</span> {<span class="tok-str">"suhu"</span>: <span class="tok-fn">ke_float</span>(suhu)}
+  <span class="tok-kw">siarkan_event</span> <span class="tok-str">"iot"</span> <span class="tok-str">"telemetry"</span> {<span class="tok-str">"suhu"</span>: <span class="tok-fn">bulatkan</span>(<span class="tok-fn">ke_float</span>(suhu), 2), <span class="tok-str">"ts"</span>: <span class="tok-fn">waktu_unix</span>()}
   <span class="tok-kw">respon json</span> {<span class="tok-str">"ok"</span>: 1, <span class="tok-str">"status"</span>: <span class="tok-str">"Terkirim"</span>}
 <span class="tok-tag">@]</span></pre></div>
           </div>
@@ -683,14 +680,15 @@ Patuhi aturan sintaks dan runtime berikut secara ketat—JANGAN mengarang fitur 
      `siarkan "&lt;channel&gt;" &lt;pesan&gt;`
      `siarkan_event "&lt;channel&gt;" "&lt;event_name&gt;" &lt;pesan&gt;` atau fungsi `siarkan_event(channel, event_name, pesan)`
      `tulis_log(file_log, teks)`, `tambah_log(file_log, teks)`, `daftar_log([folder])`, `baca_ekor_log(file_log, [maks_baris])`.
-   - Manipulasi List, Map, String &amp; Matematika:
+   - Manipulasi List, Map, String, Waktu, UUID &amp; Matematika:
      List &amp; Map: `panjang(x)`, `tambah(list_var, item)`, `hapus_indeks(list_var, idx)`, `sisip_indeks(list_var, idx, val)`, `balik(list_atau_str)`, `urutkan(list_var)`, `cari_indeks(list_atau_str, item_atau_sub)`, `kunci_map(map_var)`, `ada_kunci(map_var, key)`.
      String &amp; JSON: `ke_int(x)`, `ke_float(x)`, `ke_string(x)`, `trim(s)`, `potong(s, mulai, jml)`, `ganti(s, cari, ganti_dg)`, `pecah(s, sep)`, `gabung(list_var, sep)`, `huruf_besar(s)`, `huruf_kecil(s)`, `ke_json(val)`, `escape_json(s)`, `bersih_sql(s)`.
-     Matematika: `mutlak(x)`, `pangkat(base, exp)`, `akar(x)`, `acak(min, max)`.
+     Matematika, Waktu &amp; ID: `mutlak(x)`, `pangkat(base, exp)`, `akar(x)`, `bulatkan(x, [desimal])`, `acak(min, max)`, `waktu_unix()`, `uuid_acak()`.
 
 5. POLA KODE PENDEK &amp; EFEKTIF (UTAMAKAN SELALU):
    - Konversi angka &amp; paging: Gunakan `ke_int(trim(ke_string(val)))` dan aritmatika langsung (`total_hal = (total_baris + per_hal - 1) / per_hal`, `offset_sql = hal * per_hal`).
    - Query dinamis aman: Gunakan `db_jalan_param(sql, ...)` dan `db_kueri_param(q, sql, ...)` dengan placeholder `?`.
+   - Transaksi, ID Unik &amp; Pembulatan Keuangan: Gunakan `uuid_acak()` untuk ID unik, `waktu_unix()` untuk timestamp epoch detik, dan `bulatkan(nominal, 2)` untuk pembulatan persentase/pajak/angka desimal.
    - Output JSON cepat &amp; Endpoint IoT (ESP32): Gunakan `respon json {"ok": 1, ...}` atau `db_semua_json(sql, ...)`.
    - Keamanan Form &amp; Password: Sertakan `&lt;input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]"&gt;` pada form `POST` dan periksa `validasi_csrf() == 1`. Simpan password dengan `hash_pass` dan bandingkan memakai `banding_aman(a, b) == 1`.</pre>
         </div>
@@ -701,13 +699,10 @@ Patuhi aturan sintaks dan runtime berikut secara ketat—JANGAN mengarang fitur 
     <div class="container">
       <div class="cta-banner">
         <h2>Siap Mencoba Agamtama Engine 3.6?</h2>
-        <p>Unduh paket lengkap beserta dokumentasi referensi atau lihat source code di GitHub dan mulai bangun aplikasi web Anda hari ini.</p>
+        <p>Unduh paket lengkap beserta dokumentasi referensi dan mulai bangun aplikasi web Anda hari ini.</p>
         <div class="hero-actions" style="margin-bottom: 0;">
           <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="btn btn-primary">
             Unduh agamtama_v3.zip
-          </a>
-          <a href="https://github.com/ilyasdarmawan/agamtama.github.io" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
-            Source Code GitHub
           </a>
           <a href="manual_agamtama.html" class="btn btn-secondary">
             Buka Dokumentasi Lengkap
@@ -723,7 +718,6 @@ Patuhi aturan sintaks dan runtime berikut secara ketat—JANGAN mengarang fitur 
         &copy; 2026 <strong>Agamtama Engine</strong> &bull; Dikembangkan oleh <strong>Ilyas Darmawan</strong> (<a href="mailto:ilyas.darmawan@gmail.com">ilyas.darmawan@gmail.com</a>)
       </div>
       <div class="foot-links">
-        <a href="https://github.com/ilyasdarmawan/agamtama.github.io" target="_blank" rel="noopener noreferrer">GitHub Repo</a>
         <a href="manual_agamtama.html">Manual 3.6</a>
         <a href="#ai-prompt">AI System Prompt</a>
         <a href="agamtama_v3.zip" download="agamtama_v3.zip">Download ZIP</a>
