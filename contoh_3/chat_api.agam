@@ -1,0 +1,54 @@
+[@agam
+  var aksi = ""
+  var grup = "Umum"
+  var pengirim = "Anonim"
+  var teks = ""
+
+  ambil_query "aksi" ke aksi
+  ambil_query "grup" ke grup
+  ambil_query "pengirim" ke pengirim
+  ambil_query "teks" ke teks
+
+  aksi = trim(ke_string(aksi))
+  grup = trim(ke_string(grup))
+  pengirim = trim(ke_string(pengirim))
+  teks = trim(ke_string(teks))
+
+  if aksi == "nil" then
+    aksi = ""
+  end if
+  if grup == "" or grup == "nil" then
+    grup = "Umum"
+  end if
+  if pengirim == "" or pengirim == "nil" then
+    pengirim = "Anonim"
+  end if
+  if teks == "nil" then
+    teks = ""
+  end if
+
+  if aksi == "typing" then
+    siarkan "chat" ("TYPING|" + grup + "|" + pengirim)
+    respon raw "OK_TYPING"
+    berhenti()
+  end if
+
+  if aksi == "kirim" then
+    if teks == "" then
+      respon raw "NO_TEKS"
+      berhenti()
+    end if
+
+    var wkt = ke_string(waktu_unix())
+    db_buka "chat.db"
+    db_jalan "CREATE TABLE IF NOT EXISTS pesan_chat (id INTEGER PRIMARY KEY AUTOINCREMENT, grup TEXT, pengirim TEXT, teks TEXT, foto_path TEXT, waktu TEXT);"
+    db_jalan_param("INSERT INTO pesan_chat (grup, pengirim, teks, foto_path, waktu) VALUES (?, ?, ?, '', ?);", grup, pengirim, teks, wkt)
+    db_tutup
+
+    siarkan "chat" ("MSG|" + grup + "|" + pengirim + "|" + teks + "|noimg|LIVE")
+    respon raw "OK"
+    berhenti()
+  end if
+
+  respon raw "INVALID_AKSI"
+@]

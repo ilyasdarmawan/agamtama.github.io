@@ -1,0 +1,132 @@
+[@agam
+  var kirim = ""
+  var kode = ""
+  var operator = ""
+  var rute = ""
+  var status_info = "Boarding"
+  var info = ""
+  var hasil_upload = ""
+  var f_ok = ""
+  var f_nama = ""
+  var k_bersih = ""
+  var op_bersih = ""
+  var r_bersih = ""
+  var st_bersih = ""
+  var nf_bersih = ""
+  var k_sql = ""
+  var op_sql = ""
+  var r_sql = ""
+  var st_sql = ""
+  var nf_sql = ""
+  var sql_simpan = ""
+  var msg_sse = ""
+
+  ambil_query "kirim" ke kirim
+  ambil_post "kode" ke kode
+  ambil_post "operator" ke operator
+  ambil_post "rute" ke rute
+  ambil_post "status_info" ke status_info
+
+  db_buka "penerbangan_foto.db"
+  db_jalan "CREATE TABLE IF NOT EXISTS jadwal_foto (id INTEGER PRIMARY KEY AUTOINCREMENT, kode_penerbangan TEXT, operator TEXT, rute TEXT, status_info TEXT, nama_file TEXT, waktu_input TEXT);"
+
+  if kirim == "1" then
+    ambil_file "foto" ke hasil_upload
+    f_ok = hasil_upload.ok
+    f_nama = hasil_upload.nama
+
+    if f_ok == 1 then
+      k_bersih = trim(kode)
+      op_bersih = trim(operator)
+      r_bersih = trim(rute)
+      st_bersih = trim(status_info)
+      nf_bersih = trim(f_nama)
+
+      if k_bersih == "" then
+        k_bersih = "FLT-01"
+      end if
+      if op_bersih == "" then
+        op_bersih = "Operator Umum"
+      end if
+      if r_bersih == "" then
+        r_bersih = "CGK - SUB"
+      end if
+      if st_bersih == "" then
+        st_bersih = "Boarding"
+      end if
+
+      k_sql = ganti(k_bersih, "'", "''")
+      op_sql = ganti(op_bersih, "'", "''")
+      r_sql = ganti(r_bersih, "'", "''")
+      st_sql = ganti(st_bersih, "'", "''")
+      nf_sql = ganti(nf_bersih, "'", "''")
+
+      sql_simpan = "INSERT INTO jadwal_foto (kode_penerbangan, operator, rute, status_info, nama_file, waktu_input) VALUES ('" + k_sql + "', '" + op_sql + "', '" + r_sql + "', '" + st_sql + "', '" + nf_sql + "', 'Realtime');"
+      db_jalan sql_simpan
+
+      msg_sse = "FOTO|" + k_sql + "|" + op_sql + "|" + r_sql + "|" + st_sql + "|" + nf_sql
+      siarkan "penerbangan_foto" msg_sse
+
+      info = "Berhasil upload & siarkan: " + nf_bersih
+    else
+      info = "Upload gagal: periksa parser multipart di file .c."
+    end if
+  end if
+@]
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <title>Upload Foto Penerbangan &amp; Operator</title>
+</head>
+<body class="bg-light">
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h4 mb-0">Upload Foto Penerbangan &amp; Operator</h1>
+      <a href="/contoh_1/monitor_penerbangan.agam" target="_blank" class="btn btn-dark btn-sm">Buka Monitor Realtime</a>
+    </div>
+
+    [@agam if info != "" then @]
+      <div class="alert alert-success py-2">[@= info @]</div>
+    [@agam end if @]
+
+    <div class="card shadow-sm">
+      <div class="card-body">
+        <form method="post" action="/contoh_1/upload_penerbangan.agam?kirim=1" enctype="multipart/form-data" class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label">Kode Penerbangan</label>
+            <input type="text" name="kode" class="form-control" placeholder="GA-402" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Operator Penerbangan</label>
+            <input type="text" name="operator" class="form-control" placeholder="Garuda Indonesia" required>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label">Rute</label>
+            <input type="text" name="rute" class="form-control" placeholder="CGK - DPS" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Status</label>
+            <select name="status_info" class="form-select">
+              <option value="Boarding">Boarding</option>
+              <option value="Lepas Landas">Lepas Landas</option>
+              <option value="Tiba">Tiba</option>
+              <option value="Delay">Delay</option>
+            </select>
+          </div>
+          <div class="col-md-8">
+            <label class="form-label">Pilih Foto</label>
+            <input type="file" name="foto" class="form-control" accept=".jpg,.jpeg,.png,.gif,.webp" required>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary">Upload &amp; Tampilkan Realtime</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+[@agam db_tutup @]
