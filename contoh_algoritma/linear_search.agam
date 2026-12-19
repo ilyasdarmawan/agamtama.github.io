@@ -1,0 +1,39 @@
+[@agam
+  fungsi cari_linear(data, target)
+    var i = 0
+    var n = panjang(data)
+    while i < n
+      if data[i] == target
+        kembali i
+      end if
+      var i = i + 1
+    next
+    kembali -1
+  end fungsi
+
+  fungsi hitung_frekuensi(data, target)
+    var i = 0
+    var n = panjang(data)
+    var jml = 0
+    while i < n
+      if data[i] == target
+        var jml = jml + 1
+      end if
+      var i = i + 1
+    next
+    kembali jml
+  end fungsi
+
+  var nilai = [78, 92, 65, 92, 84, 70, 92]
+  var idx_84 = cari_linear(nilai, 84)
+  var freq_92 = hitung_frekuensi(nilai, 92)
+  var terurut = urutkan(nilai)
+  var min_val = terurut[0]
+  var max_val = terurut[panjang(terurut) - 1]
+@]<div class="container">
+  <h3>Latihan 1: Linear Search, Frekuensi &amp; Min/Max</h3>
+  <p>Indeks 84: <strong>[@= idx_84 @]</strong></p>
+  <p>Frekuensi 92: <strong>[@= freq_92 @]</strong></p>
+  <p>Min: <strong>[@= min_val @]</strong> | Max: <strong>[@= max_val @]</strong></p>
+  <p>Terurut: <code>[@= ke_json(terurut) @]</code></p>
+</div>

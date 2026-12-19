@@ -1,0 +1,41 @@
+[@agam
+  fungsi faktorial(n)
+    var x = ke_int(n)
+    if x < 0
+      kembali -1
+    end if
+    var hasil = 1
+    for i = 2 to x
+      var hasil = hasil * i
+    next
+    kembali hasil
+  end fungsi
+
+  fungsi fibonacci_list(n)
+    var jumlah = ke_int(n)
+    var deret = []
+    if jumlah <= 0
+      kembali deret
+    end if
+    tambah(deret, 0)
+    if jumlah == 1
+      kembali deret
+    end if
+    tambah(deret, 1)
+
+    var i = 2
+    while i < jumlah
+      var next_val = deret[i - 1] + deret[i - 2]
+      tambah(deret, next_val)
+      var i = i + 1
+    next
+    kembali deret
+  end fungsi
+
+  var f6 = faktorial(6)
+  var fib10 = fibonacci_list(10)
+@]<div class="container">
+  <h3>Faktorial &amp; Fibonacci</h3>
+  <p>6! = <strong>[@= f6 @]</strong></p>
+  <p>10 Fibonacci pertama: <code>[@= ke_json(fib10) @]</code></p>
+</div>

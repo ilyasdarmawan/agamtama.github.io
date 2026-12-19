@@ -1,0 +1,27 @@
+[@agam
+  var raw_hal = "0"
+  var raw_per = "10"
+  ambil_query "hal" ke raw_hal
+  ambil_query "per_hal" ke raw_per
+
+  var hal = ke_int(trim(ke_string(raw_hal)))
+  var per_hal = ke_int(trim(ke_string(raw_per)))
+  if hal < 0
+    var hal = 0
+  end if
+  if per_hal <= 0
+    var per_hal = 10
+  end if
+
+  var total_baris = 47
+  var total_hal = 1
+  if total_baris > 0
+    var total_hal = (total_baris + per_hal - 1) / per_hal
+  end if
+  var offset_sql = hal * per_hal
+
+  var rata2 = bulatkan(1845.678, 2)
+
+  header_http "Content-Type" "application/json; charset=utf-8"
+  respon raw "{\"halaman_tampil\":" + ke_string(hal + 1) + ",\"total_halaman\":" + ke_string(total_hal) + ",\"offset_sql\":" + ke_string(offset_sql) + ",\"rata2\":" + ke_string(rata2) + "}"
+@]

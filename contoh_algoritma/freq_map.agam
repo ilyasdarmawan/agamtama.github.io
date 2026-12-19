@@ -1,0 +1,53 @@
+[@agam
+  var tags = ["agam", "sqlite", "agam", "sse", "mysql", "sqlite", "agam"]
+
+  db_buka "freq_tmp.db"
+  db_jalan "DROP TABLE IF EXISTS rekap_tag"
+  db_jalan "CREATE TABLE rekap_tag (tag TEXT PRIMARY KEY, jml INTEGER)"
+
+  var i = 0
+  var n = panjang(tags)
+  while i < n
+    var t = bersih_sql(trim(ke_string(tags[i])))
+    db_jalan "INSERT OR IGNORE INTO rekap_tag VALUES ('" + t + "', 0)"
+    var i = i + 1
+  next
+
+  var out = ""
+  var json_items = ""
+  var total_unik = 0
+
+  db_kueri "q_all" "SELECT tag FROM rekap_tag ORDER BY tag ASC"
+  while db_baris("q_all")
+    var tag_db = ""
+    db_ambil "q_all" "tag" ke tag_db
+    var tag_clean = trim(ke_string(tag_db))
+
+    var j = 0
+    var hitung = 0
+    while j < n
+      if trim(ke_string(tags[j])) == tag_clean
+        var hitung = hitung + 1
+      end if
+      var j = j + 1
+    next
+
+    if out != ""
+      var out = out + ", "
+      var json_items = json_items + ","
+    end if
+    var out = out + tag_clean + ":" + ke_string(hitung)
+    var json_items = json_items + "{\"tag\":\"" + escape_json(tag_clean) + "\",\"jml\":" + ke_string(hitung) + "}"
+    var total_unik = total_unik + 1
+  next
+  db_tutup
+
+  var mode = "text"
+  ambil_query "format" ke mode
+  if trim(ke_string(mode)) == "json"
+    header_http "Content-Type" "application/json; charset=utf-8"
+    respon raw "{\"jumlah_kunci\":" + ke_string(total_unik) + ",\"rekap\":[" + json_items + "]}"
+  else
+    respon raw out
+  end if
+@]
