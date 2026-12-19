@@ -1,0 +1,29 @@
+[@agam
+  fungsi binary_search(arr_sorted, target)
+    var kiri = 0
+    var kanan = panjang(arr_sorted) - 1
+
+    while kiri <= kanan
+      var tengah = (kiri + kanan) / 2
+      var nilai_tengah = arr_sorted[tengah]
+
+      if nilai_tengah == target
+        kembali tengah
+      elseif nilai_tengah < target
+        var kiri = tengah + 1
+      else
+        var kanan = tengah - 1
+      end if
+    next
+
+    kembali -1
+  end fungsi
+
+  var kode_rak = [105, 112, 120, 134, 150, 175, 200]
+  var cari = 150
+  var posisi = binary_search(kode_rak, cari)
+@]<div class="container">
+  <h3>Latihan 2: Binary Search</h3>
+  <p>Data: <code>[@= ke_json(kode_rak) @]</code></p>
+  <p>Cari [@= cari @] &rarr; Indeks: <strong>[@= posisi @]</strong></p>
+</div>

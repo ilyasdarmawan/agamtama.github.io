@@ -1,0 +1,1297 @@
+[@agam
+var db_file = ""
+var tabel_aktif = ""
+var tab_aktif = "browse"
+var cari_q = ""
+var pesan = ""
+var error_msg = ""
+
+// Pengaturan Pagination Tetap: 10 baris per halaman
+// page=0 -> tampil label 1 (OFFSET 0), page=1 -> tampil label 2 (OFFSET 10)
+var hal_str = ""
+var hal = 0
+var per_hal = 10
+
+// Saklar CSRF pengembangan (ubah ke 0 jika sesi/cookie CSRF sudah aktif di produksi)
+var abaikan_csrf_dev = 1
+
+fungsi parse_hal(raw_val)
+  var s = trim(ke_string(raw_val))
+  if s == "" then
+    kembali 0
+  end if
+  var n = ke_int(s)
+  if n < 0 then
+    kembali 0
+  end if
+  kembali n
+end fungsi
+
+ambil_query "db" ke db_file
+ambil_query "table" ke tabel_aktif
+ambil_query "tab" ke tab_aktif
+ambil_query "page" ke hal_str
+ambil_query "cari" ke cari_q
+
+db_file = trim(db_file)
+tabel_aktif = trim(tabel_aktif)
+tab_aktif = trim(tab_aktif)
+hal_str = trim(hal_str)
+cari_q = trim(cari_q)
+
+if tab_aktif == "" then
+  tab_aktif = "browse"
+end if
+
+hal = parse_hal(hal_str)
+
+var csrf_ok = 1
+var csrf_post = ""
+if metode_http == "POST" then
+  ambil_post "_csrf" ke csrf_post
+  csrf_post = trim(csrf_post)
+  if abaikan_csrf_dev == 0 then
+    if validasi_csrf() == 0 then
+      csrf_ok = 0
+      error_msg = "Token CSRF tidak valid (terkirim: '" + csrf_post + "')."
+    end if
+  end if
+end if
+
+if db_file != "" then
+  db_buka db_file
+  db_jalan "CREATE TABLE IF NOT EXISTS _db_riwayat (id INTEGER PRIMARY KEY AUTOINCREMENT, path_db TEXT UNIQUE)"
+  db_jalan_param("INSERT OR IGNORE INTO _db_riwayat (path_db) VALUES (?)", db_file)
+end if
+
+if metode_http == "POST" dan csrf_ok == 1 then
+  var aksi = ""
+  var post_db = ""
+  var post_tbl = ""
+  var post_tab = ""
+  var post_page = ""
+  var post_cari = ""
+  ambil_post "aksi" ke aksi
+  ambil_post "db" ke post_db
+  ambil_post "table" ke post_tbl
+  ambil_post "tab" ke post_tab
+  ambil_post "page" ke post_page
+  ambil_post "cari" ke post_cari
+
+  post_db = trim(post_db)
+  post_tbl = trim(post_tbl)
+  post_tab = trim(post_tab)
+  post_page = trim(post_page)
+  post_cari = trim(post_cari)
+
+  if post_db != "" then
+    if db_file != "" then
+      db_tutup
+    end if
+    db_file = post_db
+    db_buka db_file
+    db_jalan "CREATE TABLE IF NOT EXISTS _db_riwayat (id INTEGER PRIMARY KEY AUTOINCREMENT, path_db TEXT UNIQUE)"
+    db_jalan_param("INSERT OR IGNORE INTO _db_riwayat (path_db) VALUES (?)", db_file)
+  end if
+  if post_tbl != "" then
+    tabel_aktif = post_tbl
+  end if
+  if post_tab != "" then
+    tab_aktif = post_tab
+  end if
+  if post_cari != "" atau aksi == "cari_data" then
+    cari_q = post_cari
+    hal = 0
+  end if
+  if post_page != "" dan aksi != "cari_data" then
+    hal = parse_hal(post_page)
+  end if
+
+  // 1a. Buat File Database SQLite (.db) Baru
+  if aksi == "buat_db_baru" then
+    var nama_db_baru = ""
+    ambil_post "nama_db_baru" ke nama_db_baru
+    nama_db_baru = trim(nama_db_baru)
+    if nama_db_baru != "" then
+      if db_file != "" then
+        db_tutup
+      end if
+      db_file = nama_db_baru
+      tabel_aktif = ""
+      tab_aktif = "create_table"
+      cari_q = ""
+      hal = 0
+      db_buka db_file
+      db_jalan "CREATE TABLE IF NOT EXISTS _db_riwayat (id INTEGER PRIMARY KEY AUTOINCREMENT, path_db TEXT UNIQUE)"
+      db_jalan_param("INSERT OR IGNORE INTO _db_riwayat (path_db) VALUES (?)", db_file)
+      pesan = "Database baru '" + db_file + "' berhasil dibuat! Silakan buat tabel pertama Anda."
+    else
+      error_msg = "Nama file database baru tidak boleh kosong."
+    end if
+  end if
+
+  // 1b. Buka Path / File DB yang Sudah Ada
+  if aksi == "buka_path_db" then
+    var path_baru = ""
+    ambil_post "path_baru" ke path_baru
+    path_baru = trim(path_baru)
+    if path_baru != "" then
+      if db_file != "" then
+        db_tutup
+      end if
+      db_file = path_baru
+      tabel_aktif = ""
+      tab_aktif = "browse"
+      cari_q = ""
+      hal = 0
+      db_buka db_file
+      db_jalan "CREATE TABLE IF NOT EXISTS _db_riwayat (id INTEGER PRIMARY KEY AUTOINCREMENT, path_db TEXT UNIQUE)"
+      db_jalan_param("INSERT OR IGNORE INTO _db_riwayat (path_db) VALUES (?)", db_file)
+      pesan = "Membuka database: " + db_file
+    else
+      error_msg = "Nama atau path file .db tidak boleh kosong."
+    end if
+  end if
+
+  // 2. Tambah Baris Baru (INSERT)
+  if aksi == "tambah_data" then
+    var kolom_in = ""
+    var nilai_in = ""
+    ambil_post "kolom_in" ke kolom_in
+    ambil_post "nilai_in" ke nilai_in
+    kolom_in = trim(kolom_in)
+    if db_file != "" dan tabel_aktif != "" dan kolom_in != "" then
+      db_jalan_param("INSERT INTO " + bersih_sql(tabel_aktif) + " (" + bersih_sql(kolom_in) + ") VALUES (?)", nilai_in)
+      pesan = "1 baris berhasil ditambahkan ke " + tabel_aktif + "."
+      tab_aktif = "browse"
+      hal = 0
+    else
+      error_msg = "Database, nama tabel, dan kolom target wajib dipilih."
+    end if
+  end if
+
+  // 3. Inline Update Sel / Baris berdasarkan rowid (UPDATE)
+  if aksi == "update_data" then
+    var upd_rid = ""
+    var upd_col = ""
+    var upd_val = ""
+    ambil_post "upd_rid" ke upd_rid
+    ambil_post "upd_col" ke upd_col
+    ambil_post "upd_val" ke upd_val
+    upd_rid = trim(upd_rid)
+    upd_col = trim(upd_col)
+    if db_file != "" dan tabel_aktif != "" dan upd_rid != "" dan upd_col != "" then
+      db_jalan_param("UPDATE " + bersih_sql(tabel_aktif) + " SET " + bersih_sql(upd_col) + " = ? WHERE rowid = ?", upd_val, ke_int(upd_rid))
+      pesan = "Sel [" + upd_col + "] pada rowid #" + upd_rid + " berhasil diperbarui."
+      tab_aktif = "browse"
+    else
+      error_msg = "RowID dan kolom yang diubah tidak valid."
+    end if
+  end if
+
+  // 4. Hapus Satu Baris berdasarkan rowid (DELETE)
+  if aksi == "hapus_rowid" then
+    var rid_hapus = ""
+    ambil_post "rowid_val" ke rid_hapus
+    rid_hapus = trim(rid_hapus)
+    if db_file != "" dan tabel_aktif != "" dan rid_hapus != "" then
+      db_jalan_param("DELETE FROM " + bersih_sql(tabel_aktif) + " WHERE rowid = ?", ke_int(rid_hapus))
+      pesan = "Baris rowid #" + rid_hapus + " berhasil dihapus."
+    end if
+  end if
+
+  // 5. Hapus Beberapa / Semua Baris Terpilih (Checkbox)
+  if aksi == "hapus_terpilih" then
+    var rids_csv = ""
+    ambil_post "rids_terpilih" ke rids_csv
+    rids_csv = trim(rids_csv)
+    if db_file != "" dan tabel_aktif != "" dan rids_csv != "" then
+      var daftar_rid = pecah(rids_csv, ",")
+      var idx_h = 0
+      var rid_item = ""
+      var jml_dihapus = 0
+      while idx_h < panjang(daftar_rid) do
+        rid_item = trim(daftar_rid[idx_h])
+        if rid_item != "" then
+          db_jalan_param("DELETE FROM " + bersih_sql(tabel_aktif) + " WHERE rowid = ?", ke_int(rid_item))
+          jml_dihapus = jml_dihapus + 1
+        end if
+        idx_h = idx_h + 1
+      next
+      pesan = ke_string(jml_dihapus) + " baris terpilih berhasil dihapus."
+    else
+      error_msg = "Centang minimal satu baris terlebih dahulu."
+    end if
+  end if
+
+  // 6. Kosongkan Tabel
+  if aksi == "kosongkan_tabel" then
+    if db_file != "" dan tabel_aktif != "" then
+      db_jalan "DELETE FROM " + bersih_sql(tabel_aktif)
+      hal = 0
+      pesan = "Seluruh isi tabel " + tabel_aktif + " telah dikosongkan."
+    end if
+  end if
+
+  // 7. Hapus Tabel (DROP TABLE)
+  if aksi == "hapus_tabel" then
+    if db_file != "" dan tabel_aktif != "" then
+      db_jalan "DROP TABLE IF EXISTS " + bersih_sql(tabel_aktif)
+      pesan = "Tabel " + tabel_aktif + " berhasil dihapus."
+      tabel_aktif = ""
+      tab_aktif = "browse"
+      cari_q = ""
+      hal = 0
+    end if
+  end if
+
+  // 8. Buat Tabel Baru (CREATE TABLE)
+  if aksi == "buat_tabel" then
+    var tbl_baru = ""
+    var k1_nama = ""
+    var k1_tipe = ""
+    var k2_nama = ""
+    var k2_tipe = ""
+    var k3_nama = ""
+    var k3_tipe = ""
+    ambil_post "tbl_baru" ke tbl_baru
+    ambil_post "k1_nama" ke k1_nama
+    ambil_post "k1_tipe" ke k1_tipe
+    ambil_post "k2_nama" ke k2_nama
+    ambil_post "k2_tipe" ke k2_tipe
+    ambil_post "k3_nama" ke k3_nama
+    ambil_post "k3_tipe" ke k3_tipe
+
+    tbl_baru = trim(tbl_baru)
+    k1_nama = trim(k1_nama)
+    k2_nama = trim(k2_nama)
+    k3_nama = trim(k3_nama)
+
+    if db_file != "" dan tbl_baru != "" dan k1_nama != "" then
+      var ddl_sql = "CREATE TABLE IF NOT EXISTS " + bersih_sql(tbl_baru) + " (" + bersih_sql(k1_nama) + " " + bersih_sql(k1_tipe)
+      if k2_nama != "" then
+        ddl_sql = ddl_sql + ", " + bersih_sql(k2_nama) + " " + bersih_sql(k2_tipe)
+      end if
+      if k3_nama != "" then
+        ddl_sql = ddl_sql + ", " + bersih_sql(k3_nama) + " " + bersih_sql(k3_tipe)
+      end if
+      ddl_sql = ddl_sql + ")"
+      db_jalan ddl_sql
+      tabel_aktif = tbl_baru
+      tab_aktif = "structure"
+      cari_q = ""
+      hal = 0
+      pesan = "Tabel " + tbl_baru + " berhasil dibuat."
+    else
+      error_msg = "Database, nama tabel, dan minimal kolom pertama wajib diisi."
+      tab_aktif = "create_table"
+    end if
+  end if
+
+  // 9. Eksekusi SQL Bebas
+  if aksi == "eksekusi_sql" then
+    var sql_cmd = ""
+    ambil_post "sql_cmd" ke sql_cmd
+    sql_cmd = trim(sql_cmd)
+    if db_file != "" dan sql_cmd != "" then
+      db_jalan sql_cmd
+      pesan = "Perintah SQL berhasil dijalankan."
+    end if
+  end if
+end if
+
+// Otomatis pilih tabel pertama jika belum ada yang dipilih dan db_file sudah terbuka
+if db_file != "" dan tabel_aktif == "" dan tab_aktif != "create_table" then
+  var t_pertama = ""
+  db_kueri "q_first_tbl" "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != '_db_riwayat' ORDER BY name ASC LIMIT 1"
+  while db_baris("q_first_tbl") do
+    t_pertama = ""
+    db_ambil "q_first_tbl" "name" ke t_pertama
+    if tabel_aktif == "" dan t_pertama != "" then
+      tabel_aktif = t_pertama
+    end if
+  next
+end if
+
+// Kumpulkan daftar kolom asli milik tabel_aktif ke List
+var daftar_kolom = []
+var tmp_col_name = ""
+
+if db_file != "" dan tabel_aktif != "" then
+  db_kueri "q_meta_cols" "PRAGMA table_info(" + bersih_sql(tabel_aktif) + ")"
+  while db_baris("q_meta_cols") do
+    tmp_col_name = ""
+    db_ambil "q_meta_cols" "name" ke tmp_col_name
+    if tmp_col_name != "" then
+      tambah(daftar_kolom, tmp_col_name)
+    end if
+  next
+end if
+
+// Susun klausa WHERE pencarian terparameter ke seluruh kolom tabel jika cari_q tidak kosong
+var where_cari = ""
+var pola_like = "%" + cari_q + "%"
+var cari_url = ""
+if cari_q != "" then
+  cari_url = "&cari=" + cari_q
+  var idx_w = 0
+  while idx_w < panjang(daftar_kolom) do
+    if idx_w > 0 then
+      where_cari = where_cari + " OR "
+    end if
+    where_cari = where_cari + "CAST(" + bersih_sql(daftar_kolom[idx_w]) + " AS TEXT) LIKE ?"
+    idx_w = idx_w + 1
+  next
+  if where_cari == "" then
+    where_cari = "CAST(rowid AS TEXT) LIKE ?"
+  end if
+end if
+
+var sql_filter = ""
+if where_cari != "" then
+  sql_filter = " WHERE " + where_cari
+end if
+
+// Hitung Total Baris & Pagination Tetap 10 Baris/Halaman (ringkas)
+var total_baris = 0
+var total_hal = 1
+var hal_maks = 0
+var hal_tampil = 1
+var offset_sql = 0
+var baris_awal = 0
+var baris_akhir = 0
+
+if db_file != "" dan tabel_aktif != "" and tab_aktif == "browse" then
+  var str_cnt = "0"
+  var sql_cnt = "SELECT COUNT(*) AS _jml FROM " + bersih_sql(tabel_aktif) + sql_filter
+  if cari_q != "" then
+    db_kueri_param("q_count_rows", sql_cnt, pola_like)
+  else
+    db_kueri "q_count_rows" sql_cnt
+  end if
+  while db_baris("q_count_rows") do
+    str_cnt = "0"
+    db_ambil "q_count_rows" "_jml" ke str_cnt
+    total_baris = parse_hal(str_cnt)
+  next
+
+  if total_baris > 0 then
+    total_hal = (total_baris + per_hal - 1) / per_hal
+  else
+    total_hal = 1
+  end if
+
+  hal_maks = total_hal - 1
+  if hal_maks < 0 then
+    hal_maks = 0
+  end if
+  if hal > hal_maks then
+    hal = hal_maks
+  end if
+
+  hal_tampil = hal + 1
+  offset_sql = hal * per_hal
+
+  if total_baris > 0 then
+    baris_awal = offset_sql + 1
+    baris_akhir = offset_sql + per_hal
+    if baris_akhir > total_baris then
+      baris_akhir = total_baris
+    end if
+  end if
+end if
+
+var mode_export = ""
+var scope_export = ""
+var rids_export = ""
+ambil_query "export" ke mode_export
+ambil_query "scope" ke scope_export
+ambil_query "rids" ke rids_export
+mode_export = trim(mode_export)
+scope_export = trim(scope_export)
+rids_export = trim(rids_export)
+
+if mode_export == "csv" dan db_file != "" dan tabel_aktif != "" then
+  var out_csv = ""
+  var ex_i = 0
+  while ex_i < panjang(daftar_kolom) do
+    if ex_i > 0 then
+      out_csv = out_csv + ","
+    end if
+    out_csv = out_csv + daftar_kolom[ex_i]
+    ex_i = ex_i + 1
+  next
+  out_csv = out_csv + "\n"
+
+  var sql_export = "SELECT * FROM " + bersih_sql(tabel_aktif) + sql_filter + " ORDER BY rowid ASC"
+  var use_like_exp = 0
+  if cari_q != "" then
+    use_like_exp = 1
+  end if
+
+  if scope_export == "page" then
+    sql_export = "SELECT * FROM " + bersih_sql(tabel_aktif) + sql_filter + " ORDER BY rowid ASC LIMIT 10 OFFSET " + ke_string(offset_sql)
+  end if
+
+  if scope_export == "selected" dan rids_export != "" then
+    var daftar_rid_exp = pecah(rids_export, ",")
+    var where_rids = ""
+    var idx_re = 0
+    var item_re = ""
+    while idx_re < panjang(daftar_rid_exp) do
+      item_re = trim(bersih_sql(daftar_rid_exp[idx_re]))
+      if item_re != "" then
+        if where_rids != "" then
+          where_rids = where_rids + ","
+        end if
+        where_rids = where_rids + item_re
+      end if
+      idx_re = idx_re + 1
+    next
+    if where_rids != "" then
+      sql_export = "SELECT * FROM " + bersih_sql(tabel_aktif) + " WHERE rowid IN (" + where_rids + ") ORDER BY rowid ASC"
+      use_like_exp = 0
+    end if
+  end if
+
+  if use_like_exp == 1 then
+    db_kueri_param("q_exp_csv", sql_export, pola_like)
+  else
+    db_kueri "q_exp_csv" sql_export
+  end if
+
+  var ex_c = 0
+  var ex_col_nama = ""
+  var ex_col_isi = ""
+  while db_baris("q_exp_csv") do
+    ex_c = 0
+    while ex_c < panjang(daftar_kolom) do
+      if ex_c > 0 then
+        out_csv = out_csv + ","
+      end if
+      ex_col_nama = daftar_kolom[ex_c]
+      ex_col_isi = ""
+      db_ambil "q_exp_csv" ex_col_nama ke ex_col_isi
+      out_csv = out_csv + ex_col_isi
+      ex_c = ex_c + 1
+    next
+    out_csv = out_csv + "\n"
+  next
+
+  if db_file != "" then
+    db_tutup
+  end if
+  respon html out_csv
+else
+@]
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agamtama myAdmin [@agam if db_file != "" then @] — [@= db_file @][@agam end if @]</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background-color: #f4f6f9; font-size: 0.92rem; }
+    .sidebar { min-height: calc(100vh - 56px); background: #1e293b; color: #cbd5e1; }
+    .sidebar a { color: #cbd5e1; text-decoration: none; display: block; padding: 7px 12px; border-radius: 6px; margin-bottom: 2px; }
+    .sidebar a:hover { background: #334155; color: #fff; }
+    .sidebar a.active { background: #0d6efd; color: #fff; font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.85rem; }
+    .editable-cell { cursor: pointer; position: relative; transition: background-color 0.15s; min-width: 90px; }
+    .editable-cell:hover { background-color: #fff3cd !important; }
+    .editable-cell:hover::after {
+      content: "✎";
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 0.75rem;
+      color: #b45309;
+      opacity: 0.8;
+    }
+    .inline-edit-input {
+      min-width: 120px;
+      font-family: inherit;
+      font-size: 0.85rem;
+    }
+    .pagination .page-link { font-size: 0.82rem; padding: 0.25rem 0.6rem; }
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark px-3">
+  <a class="navbar-brand fw-bold" href="?">
+    Agamtama <span class="text-warning">myAdmin</span>
+  </a>
+
+  <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+    <button type="button" class="btn btn-sm btn-success fw-semibold" data-bs-toggle="modal" data-bs-target="#modalBuatDbBaru">
+      + Buat .db Baru
+    </button>
+
+    <form method="POST" action="?" id="formBukaDb" class="d-flex flex-wrap align-items-center gap-2">
+      <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+      <input type="hidden" name="aksi" value="buka_path_db">
+      <input type="file" id="pickerFileDb" accept=".db,.sqlite,.sqlite3,application/x-sqlite3" class="d-none" onchange="pilihFileDbLokal(this)">
+
+      <button type="button" class="btn btn-sm btn-outline-info fw-semibold" onclick="document.getElementById('pickerFileDb').click()">
+        Browse .db
+      </button>
+
+      <input type="text" id="inputPathBaru" name="path_baru" value="[@= db_file @]" class="form-control form-control-sm" style="width: 220px;" placeholder="Pilih file .db atau ketik path..." required>
+      <button type="submit" class="btn btn-sm btn-warning fw-semibold">Buka DB</button>
+    </form>
+  </div>
+</nav>
+
+<div class="modal fade" id="modalBuatDbBaru" tabindex="-1" aria-labelledby="modalBuatDbBaruLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form method="POST" action="?" class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="modalBuatDbBaruLabel">Buat Database SQLite (.db) Baru</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+        <input type="hidden" name="aksi" value="buat_db_baru">
+        <label for="inputNamaDbBaruModal" class="form-label fw-semibold">Nama File Database</label>
+        <input type="text" id="inputNamaDbBaruModal" name="nama_db_baru" class="form-control" placeholder="contoh: toko.db atau db/kasir.db" required>
+        <div class="form-text">Tulis nama file beserta ekstensi <code>.db</code> (misalnya <code>toko.db</code>).</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button>
+        <button type="submit" class="btn btn-sm btn-success fw-semibold">Buat &amp; Buka Database</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="container-fluid">
+  <div class="row">
+    <aside class="col-md-3 col-lg-2 sidebar p-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <span class="small text-uppercase text-info fw-bold">Database</span>
+        <div class="d-flex gap-1">
+          <button type="button" class="badge bg-success text-white border-0 py-1 px-2" data-bs-toggle="modal" data-bs-target="#modalBuatDbBaru">+ Baru</button>
+          <button type="button" class="badge bg-info text-dark border-0 py-1 px-2" onclick="document.getElementById('pickerFileDb').click()">Browse</button>
+        </div>
+      </div>
+
+      [@agam if db_file != "" then @]
+        <div class="mb-3">
+          [@agam
+          var r_path = ""
+          db_kueri "q_hist_db" "SELECT path_db FROM _db_riwayat ORDER BY path_db ASC"
+          while db_baris("q_hist_db") do
+            r_path = ""
+            db_ambil "q_hist_db" "path_db" ke r_path
+          @]
+            <a href="?db=[@= r_path @]" class="small text-truncate [@agam if db_file == r_path then respon html "active" end if @]" title="[@= r_path @]">
+              [@= r_path @]
+            </a>
+          [@agam
+          next
+          @]
+        </div>
+
+        <hr class="border-secondary my-2">
+
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="small text-uppercase text-secondary fw-bold">Tabel</span>
+          <a href="?db=[@= db_file @]&tab=create_table" class="badge bg-info text-dark py-1 px-2">+ Baru</a>
+        </div>
+
+        [@agam
+        var tbl_nama = ""
+        db_kueri "q_tbl_list" "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != '_db_riwayat' ORDER BY name ASC"
+        while db_baris("q_tbl_list") do
+          tbl_nama = ""
+          db_ambil "q_tbl_list" "name" ke tbl_nama
+        @]
+          <a href="?db=[@= db_file @]&table=[@= tbl_nama @]&tab=browse&page=0" class="[@agam if tabel_aktif == tbl_nama dan tab_aktif != "create_table" then respon html "active" end if @]">
+            [@= tbl_nama @]
+          </a>
+        [@agam
+        next
+        @]
+      [@agam else @]
+        <div class="small text-secondary fst-italic">Belum ada database dibuka.</div>
+      [@agam end if @]
+    </aside>
+
+    <main class="col-md-9 col-lg-10 p-4">
+      [@agam if error_msg != "" and db_file == "" then @]
+        <div class="alert alert-danger py-2">[@= error_msg @]</div>
+      [@agam end if @]
+
+      [@agam if db_file == "" then @]
+        <div class="row g-4 mt-1">
+          <div class="col-md-6">
+            <div class="card shadow-sm border-0 h-100">
+              <div class="card-header bg-success text-white fw-bold">
+                1. Buat Database SQLite (.db) Baru
+              </div>
+              <div class="card-body">
+                <p class="text-muted small">Buat file database SQLite baru di direktori proyek Anda dan langsung mulai membuat tabel.</p>
+                <form method="POST" action="?" class="d-flex flex-column gap-2">
+                  <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                  <input type="hidden" name="aksi" value="buat_db_baru">
+                  <label for="homeNamaDbBaru" class="form-label small fw-semibold mb-0">Nama File Database Baru</label>
+                  <input type="text" id="homeNamaDbBaru" name="nama_db_baru" class="form-control" placeholder="misal: aplikasi.db atau data/toko.db" required>
+                  <div class="mt-2">
+                    <button type="submit" class="btn btn-success fw-semibold">+ Buat &amp; Buka .db Baru</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="card shadow-sm border-0 h-100">
+              <div class="card-header bg-dark text-white fw-bold">
+                2. Buka Database (.db) yang Sudah Ada
+              </div>
+              <div class="card-body">
+                <p class="text-muted small">Pilih file <code>.db</code> / <code>.sqlite</code> yang sudah tersedia melalui tombol Browse atau ketik path file-nya.</p>
+                <form method="POST" action="?" class="d-flex flex-column gap-2">
+                  <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                  <input type="hidden" name="aksi" value="buka_path_db">
+                  <label for="homePathDbLama" class="form-label small fw-semibold mb-0">Path / Nama File Database</label>
+                  <div class="input-group">
+                    <button type="button" class="btn btn-outline-primary fw-semibold" onclick="document.getElementById('pickerFileDb').click()">Browse .db</button>
+                    <input type="text" id="homePathDbLama" name="path_baru" class="form-control" placeholder="misal: chat.db" required>
+                  </div>
+                  <div class="mt-2">
+                    <button type="submit" class="btn btn-warning fw-semibold">Buka Database</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        </div>
+      [@agam else @]
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+          <div>
+            <span class="badge bg-dark fs-6">DB: [@= db_file @]</span>
+            [@agam if tabel_aktif != "" and tab_aktif != "create_table" then @]
+              <span class="text-muted mx-1">/</span>
+              <span class="badge bg-primary fs-6">Tabel: [@= tabel_aktif @]</span>
+            [@agam end if @]
+          </div>
+
+          <ul class="nav nav-tabs bg-white px-2 pt-2 rounded-top border">
+            [@agam if tabel_aktif != "" then @]
+              <li class="nav-item">
+                <a class="nav-link [@agam if tab_aktif == "browse" then respon html "active fw-semibold" end if @]" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=0">Jelajahi</a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link [@agam if tab_aktif == "structure" then respon html "active fw-semibold" end if @]" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=structure">Struktur</a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link [@agam if tab_aktif == "sql" then respon html "active fw-semibold" end if @]" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=sql">SQL</a>
+              </li>
+              <li class="nav-item">
+                <a class="nav-link [@agam if tab_aktif == "insert" then respon html "active fw-semibold" end if @]" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=insert">Tambahkan</a>
+              </li>
+            [@agam end if @]
+            <li class="nav-item">
+              <a class="nav-link [@agam if tab_aktif == "create_table" then respon html "active fw-semibold" end if @]" href="?db=[@= db_file @]&tab=create_table">Buat Tabel</a>
+            </li>
+          </ul>
+        </div>
+
+        [@agam if pesan != "" then @]
+          <div class="alert alert-success py-2">[@= pesan @]</div>
+        [@agam end if @]
+        [@agam if error_msg != "" then @]
+          <div class="alert alert-danger py-2">[@= error_msg @]</div>
+        [@agam end if @]
+
+        <form method="POST" action="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=[@= hal @][@= cari_url @]" id="formInlineUpdate" class="d-none">
+          <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+          <input type="hidden" name="db" value="[@= db_file @]">
+          <input type="hidden" name="table" value="[@= tabel_aktif @]">
+          <input type="hidden" name="tab" value="browse">
+          <input type="hidden" name="page" value="[@= hal @]">
+          <input type="hidden" name="cari" value="[@= cari_q @]">
+          <input type="hidden" name="aksi" value="update_data">
+          <input type="hidden" name="upd_rid" id="inlineUpdRid" value="">
+          <input type="hidden" name="upd_col" id="inlineUpdCol" value="">
+          <input type="hidden" name="upd_val" id="inlineUpdVal" value="">
+        </form>
+
+        [@agam if tab_aktif == "browse" then @]
+          [@agam if tabel_aktif == "" then @]
+            <div class="alert alert-info">
+              Belum ada tabel di <strong>[@= db_file @]</strong>. Klik tab <strong>Buat Tabel</strong> untuk membuat tabel baru.
+            </div>
+          [@agam else @]
+            <div class="card shadow-sm border-0">
+              <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <span class="fw-semibold">Data Tabel: <code class="mono">[@= tabel_aktif @]</code></span>
+                  <span class="badge bg-secondary">Total: [@= total_baris @] baris (10 / halaman)</span>
+                  <span class="badge bg-light text-secondary border">Klik sel untuk Inline Edit</span>
+                  <form method="POST" action="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=[@= hal @][@= cari_url @]" id="formHapusTerpilih" class="d-inline" onsubmit="return siapkanHapusTerpilih();">
+                    <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                    <input type="hidden" name="db" value="[@= db_file @]">
+                    <input type="hidden" name="table" value="[@= tabel_aktif @]">
+                    <input type="hidden" name="page" value="[@= hal @]">
+                    <input type="hidden" name="cari" value="[@= cari_q @]">
+                    <input type="hidden" name="aksi" value="hapus_terpilih">
+                    <input type="hidden" name="rids_terpilih" id="ridsTerpilihInput" value="">
+                    <button type="submit" class="btn btn-sm btn-danger">Hapus Terpilih</button>
+                  </form>
+                </div>
+
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  <form method="POST" action="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=0" class="d-flex align-items-center gap-1">
+                    <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                    <input type="hidden" name="db" value="[@= db_file @]">
+                    <input type="hidden" name="table" value="[@= tabel_aktif @]">
+                    <input type="hidden" name="tab" value="browse">
+                    <input type="hidden" name="page" value="0">
+                    <input type="hidden" name="aksi" value="cari_data">
+                    <input type="text" name="cari" value="[@= cari_q @]" class="form-control form-control-sm" style="width: 190px;" placeholder="Cari di semua kolom...">
+                    <button type="submit" class="btn btn-sm btn-primary fw-semibold">Cari</button>
+                    [@agam if cari_q != "" then @]
+                      <a href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=0" class="btn btn-sm btn-outline-secondary" title="Reset Pencarian">Reset</a>
+                    [@agam end if @]
+                  </form>
+
+                  <div class="btn-group">
+                    <a href="?db=[@= db_file @]&table=[@= tabel_aktif @]&export=csv&scope=all[@= cari_url @]"
+                       download="[@= tabel_aktif @]_semua.csv"
+                       class="btn btn-sm btn-outline-success fw-semibold">
+                      Export CSV
+                    </a>
+                    <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
+                      <span class="visually-hidden">Opsi Export CSV</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                      <li>
+                        <a class="dropdown-item"
+                           href="?db=[@= db_file @]&table=[@= tabel_aktif @]&export=csv&scope=all[@= cari_url @]"
+                           download="[@= tabel_aktif @]_semua.csv">
+                          Semua Baris Hasil ([@= total_baris @] baris)
+                        </a>
+                      </li>
+                      <li>
+                        <a class="dropdown-item"
+                           href="?db=[@= db_file @]&table=[@= tabel_aktif @]&export=csv&scope=page&page=[@= hal @][@= cari_url @]"
+                           download="[@= tabel_aktif @]_hal_[@= hal_tampil @].csv">
+                          Halaman Ini Saja (Hal. [@= hal_tampil @])
+                        </a>
+                      </li>
+                      <li>
+                        <a class="dropdown-item"
+                           href="?db=[@= db_file @]&table=[@= tabel_aktif @]&export=csv&scope=selected"
+                           download="[@= tabel_aktif @]_terpilih.csv"
+                           onclick="return exportCsvTerpilih(this);">
+                          Baris Terpilih (Checkbox)
+                        </a>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <a href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=insert" class="btn btn-sm btn-success">+ Tambahkan</a>
+                  <form method="POST" action="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=0" class="d-inline" onsubmit="return confirm('Kosongkan semua isi tabel ini?');">
+                    <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                    <input type="hidden" name="db" value="[@= db_file @]">
+                    <input type="hidden" name="table" value="[@= tabel_aktif @]">
+                    <input type="hidden" name="aksi" value="kosongkan_tabel">
+                    <button type="submit" class="btn btn-sm btn-outline-warning text-dark">Kosongkan</button>
+                  </form>
+                  <form method="POST" action="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse" class="d-inline" onsubmit="return confirm('Hapus permanen tabel [@= tabel_aktif @]?');">
+                    <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                    <input type="hidden" name="db" value="[@= db_file @]">
+                    <input type="hidden" name="table" value="[@= tabel_aktif @]">
+                    <input type="hidden" name="aksi" value="hapus_tabel">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Hapus Tabel</button>
+                  </form>
+                </div>
+              </div>
+
+              <div class="table-responsive">
+                <table class="table table-bordered table-striped table-hover table-sm mb-0 mono">
+                  <thead class="table-dark">
+                    <tr>
+                      <th style="width: 36px;" class="text-center">
+                        <input type="checkbox" id="checkAllRows" class="form-check-input" onclick="togglePilihSemua(this)">
+                      </th>
+                      [@agam
+                      var idx_th = 0
+                      while idx_th < panjang(daftar_kolom) do
+                      @]
+                        <th>[@= daftar_kolom[idx_th] @]</th>
+                      [@agam
+                        idx_th = idx_th + 1
+                      next
+                      @]
+                      <th>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    [@agam
+                    var r_rowid = ""
+                    var idx_td = 0
+                    var nama_kol_td = ""
+                    var isi_sel_td = ""
+                    var ada_data_hal = 0
+                    var sql_rows = "SELECT rowid AS _rid, * FROM " + bersih_sql(tabel_aktif) + sql_filter + " ORDER BY rowid ASC LIMIT 10 OFFSET " + ke_string(offset_sql)
+                    if cari_q != "" then
+                      db_kueri_param("q_rows", sql_rows, pola_like)
+                    else
+                      db_kueri "q_rows" sql_rows
+                    end if
+                    while db_baris("q_rows") do
+                      ada_data_hal = 1
+                      r_rowid = ""
+                      db_ambil "q_rows" "_rid" ke r_rowid
+                    @]
+                      <tr data-rid="[@= r_rowid @]">
+                        <td class="text-center align-middle">
+                          <input type="checkbox" class="form-check-input row-check" value="[@= r_rowid @]">
+                        </td>
+                        [@agam
+                        idx_td = 0
+                        while idx_td < panjang(daftar_kolom) do
+                          nama_kol_td = daftar_kolom[idx_td]
+                          isi_sel_td = ""
+                          db_ambil "q_rows" nama_kol_td ke isi_sel_td
+                        @]
+                          <td class="editable-cell align-middle"
+                              data-rid="[@= r_rowid @]"
+                              data-col="[@= nama_kol_td @]"
+                              onclick="mulaiInlineEdit(this)"
+                              title="Klik untuk mengedit kolom '[@= nama_kol_td @]'">[@= isi_sel_td @]</td>
+                        [@agam
+                          idx_td = idx_td + 1
+                        next
+                        @]
+                        <td class="text-nowrap align-middle">
+                          <button type="button" class="btn btn-sm btn-warning py-0 px-2" onclick="editBarisPertama(this)">Edit</button>
+                          <form method="POST" action="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=[@= hal @][@= cari_url @]" class="d-inline" onsubmit="return confirm('Hapus baris rowid #' + '[@= r_rowid @]' + '?');">
+                            <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                            <input type="hidden" name="db" value="[@= db_file @]">
+                            <input type="hidden" name="table" value="[@= tabel_aktif @]">
+                            <input type="hidden" name="page" value="[@= hal @]">
+                            <input type="hidden" name="cari" value="[@= cari_q @]">
+                            <input type="hidden" name="aksi" value="hapus_rowid">
+                            <input type="hidden" name="rowid_val" value="[@= r_rowid @]">
+                            <button type="submit" class="btn btn-sm btn-danger py-0 px-2">Hapus</button>
+                          </form>
+                        </td>
+                      </tr>
+                    [@agam
+                    next
+                    if ada_data_hal == 0 then
+                    @]
+                      <tr>
+                        <td colspan="[@= panjang(daftar_kolom) + 2 @]" class="text-center text-muted py-3">
+                          [@agam if cari_q != "" then @]
+                            Tidak ada data cocok dengan kata kunci "<strong>[@= cari_q @]</strong>".
+                          [@agam else @]
+                            Tidak ada data pada halaman ini.
+                          [@agam end if @]
+                        </td>
+                      </tr>
+                    [@agam
+                    end if
+                    @]
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="small text-muted">
+                  [@agam if total_baris > 0 then @]
+                    Menampilkan baris <strong>[@= baris_awal @]</strong> – <strong>[@= baris_akhir @]</strong> dari <strong>[@= total_baris @]</strong> baris
+                    [@agam if cari_q != "" then @]
+                      (filter: "<strong>[@= cari_q @]</strong>")
+                    [@agam end if @]
+                    (Halaman <strong>[@= hal_tampil @]</strong> dari <strong>[@= total_hal @]</strong>)
+                  [@agam else @]
+                    Menampilkan 0 baris
+                  [@agam end if @]
+                </div>
+
+                [@agam if total_hal > 1 then @]
+                  <nav aria-label="Navigasi halaman tabel">
+                    <ul class="pagination pagination-sm mb-0">
+                      [@agam
+                      var hal_prev = 0
+                      if hal > 0 then
+                        hal_prev = hal - 1
+                      end if
+                      var hal_next = hal + 1
+                      if hal_next > hal_maks then
+                        hal_next = hal_maks
+                      end if
+                      @]
+                      <li class="page-item [@agam if hal <= 0 then respon html "disabled" end if @]">
+                        <a class="page-link" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=0[@= cari_url @]" title="Halaman 1">&laquo; Awal</a>
+                      </li>
+                      <li class="page-item [@agam if hal <= 0 then respon html "disabled" end if @]">
+                        <a class="page-link" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=[@= hal_prev @][@= cari_url @]">&lsaquo; Back</a>
+                      </li>
+
+                      [@agam
+                      var p_mulai = hal - 3
+                      if p_mulai < 0 then
+                        p_mulai = 0
+                      end if
+                      var p_akhir = p_mulai + 6
+                      if p_akhir > hal_maks then
+                        p_akhir = hal_maks
+                        p_mulai = p_akhir - 6
+                        if p_mulai < 0 then
+                          p_mulai = 0
+                        end if
+                      end if
+
+                      var p_iter = p_mulai
+                      var p_label = 1
+                      while p_iter <= p_akhir do
+                        p_label = p_iter + 1
+                      @]
+                        <li class="page-item [@agam if p_iter == hal then respon html "active" end if @]">
+                          <a class="page-link" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=[@= p_iter @][@= cari_url @]">[@= p_label @]</a>
+                        </li>
+                      [@agam
+                        p_iter = p_iter + 1
+                      next
+                      @]
+
+                      <li class="page-item [@agam if hal >= hal_maks then respon html "disabled" end if @]">
+                        <a class="page-link" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=[@= hal_next @][@= cari_url @]">Next &rsaquo;</a>
+                      </li>
+                      <li class="page-item [@agam if hal >= hal_maks then respon html "disabled" end if @]">
+                        <a class="page-link" href="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=browse&page=[@= hal_maks @][@= cari_url @]" title="Halaman [@= total_hal @]">Akhir &raquo;</a>
+                      </li>
+                    </ul>
+                  </nav>
+                [@agam end if @]
+              </div>
+            </div>
+          [@agam end if @]
+        [@agam end if @]
+
+        [@agam if tab_aktif == "structure" and tabel_aktif != "" then @]
+          <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Struktur Tabel: <code class="mono">[@= tabel_aktif @]</code></div>
+            <div class="table-responsive">
+              <table class="table table-bordered table-striped table-sm mb-0 mono">
+                <thead class="table-light">
+                  <tr>
+                    <th>cid</th>
+                    <th>Nama Kolom</th>
+                    <th>Tipe Data</th>
+                    <th>Not Null</th>
+                    <th>Default</th>
+                    <th>Primary Key</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  [@agam
+                  var s_cid = ""
+                  var s_name = ""
+                  var s_type = ""
+                  var s_notnull = ""
+                  var s_dflt = ""
+                  var s_pk = ""
+                  db_kueri "q_struct" "PRAGMA table_info(" + bersih_sql(tabel_aktif) + ")"
+                  while db_baris("q_struct") do
+                    s_cid = ""
+                    s_name = ""
+                    s_type = ""
+                    s_notnull = ""
+                    s_dflt = ""
+                    s_pk = ""
+                    db_ambil "q_struct" "cid" ke s_cid
+                    db_ambil "q_struct" "name" ke s_name
+                    db_ambil "q_struct" "type" ke s_type
+                    db_ambil "q_struct" "notnull" ke s_notnull
+                    db_ambil "q_struct" "dflt_value" ke s_dflt
+                    db_ambil "q_struct" "pk" ke s_pk
+                  @]
+                    <tr>
+                      <td>[@= s_cid @]</td>
+                      <td class="fw-bold">[@= s_name @]</td>
+                      <td><span class="badge bg-info text-dark">[@= s_type @]</span></td>
+                      <td>[@= s_notnull @]</td>
+                      <td>[@= s_dflt @]</td>
+                      <td>[@= s_pk @]</td>
+                    </tr>
+                  [@agam
+                  next
+                  @]
+                </tbody>
+              </table>
+            </div>
+          </div>
+        [@agam end if @]
+
+        [@agam if tab_aktif == "sql" then @]
+          <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Jalankan Query SQL pada <code>[@= db_file @]</code></div>
+            <div class="card-body">
+              <form method="POST" action="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=sql">
+                <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                <input type="hidden" name="db" value="[@= db_file @]">
+                <input type="hidden" name="table" value="[@= tabel_aktif @]">
+                <input type="hidden" name="tab" value="sql">
+                <input type="hidden" name="aksi" value="eksekusi_sql">
+                <textarea name="sql_cmd" rows="5" class="form-control mono mb-3" placeholder="Contoh: INSERT INTO pesan (channel, username, pesan) VALUES ('global', 'budi', 'halo');"></textarea>
+                <button type="submit" class="btn btn-primary fw-semibold">Kirim SQL</button>
+              </form>
+            </div>
+          </div>
+        [@agam end if @]
+
+        [@agam if tab_aktif == "insert" and tabel_aktif != "" then @]
+          <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Tambahkan Baris ke <code>[@= tabel_aktif @]</code></div>
+            <div class="card-body">
+              <form method="POST" action="?db=[@= db_file @]&table=[@= tabel_aktif @]&tab=insert" class="row g-3">
+                <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                <input type="hidden" name="db" value="[@= db_file @]">
+                <input type="hidden" name="table" value="[@= tabel_aktif @]">
+                <input type="hidden" name="tab" value="insert">
+                <input type="hidden" name="aksi" value="tambah_data">
+
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold">Pilih Kolom</label>
+                  <select name="kolom_in" class="form-select form-select-sm" required>
+                    [@agam
+                    var idx_ins = 0
+                    while idx_ins < panjang(daftar_kolom) do
+                    @]
+                      <option value="[@= daftar_kolom[idx_ins] @]">[@= daftar_kolom[idx_ins] @]</option>
+                    [@agam
+                      idx_ins = idx_ins + 1
+                    next
+                    @]
+                  </select>
+                </div>
+
+                <div class="col-md-6">
+                  <label class="form-label small fw-semibold">Nilai</label>
+                  <input type="text" name="nilai_in" class="form-control form-control-sm" placeholder="isi nilai baris" required>
+                </div>
+
+                <div class="col-md-2 d-flex align-items-end">
+                  <button type="submit" class="btn btn-sm btn-success w-100">Simpan</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        [@agam end if @]
+
+        [@agam if tab_aktif == "create_table" then @]
+          <div class="card shadow-sm border-0">
+            <div class="card-header bg-white fw-semibold">Buat Tabel Baru di <code>[@= db_file @]</code></div>
+            <div class="card-body">
+              <form method="POST" action="?db=[@= db_file @]&tab=create_table">
+                <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+                <input type="hidden" name="db" value="[@= db_file @]">
+                <input type="hidden" name="tab" value="create_table">
+                <input type="hidden" name="aksi" value="buat_tabel">
+
+                <div class="mb-3" style="max-width: 320px;">
+                  <label class="form-label small fw-semibold">Nama Tabel</label>
+                  <input type="text" name="tbl_baru" class="form-control form-control-sm" placeholder="contoh: catatan" required>
+                </div>
+
+                <div class="row g-2 mb-2">
+                  <div class="col-md-6">
+                    <label class="form-label small">Kolom 1</label>
+                    <input type="text" name="k1_nama" value="id" class="form-control form-control-sm" required>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label small">Tipe Kolom 1</label>
+                    <select name="k1_tipe" class="form-select form-select-sm">
+                      <option value="INTEGER PRIMARY KEY AUTOINCREMENT">INTEGER PRIMARY KEY AUTOINCREMENT</option>
+                      <option value="TEXT">TEXT</option>
+                      <option value="INTEGER">INTEGER</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="row g-2 mb-2">
+                  <div class="col-md-6">
+                    <input type="text" name="k2_nama" class="form-control form-control-sm" placeholder="Kolom 2 (contoh: judul)">
+                  </div>
+                  <div class="col-md-6">
+                    <select name="k2_tipe" class="form-select form-select-sm">
+                      <option value="TEXT">TEXT</option>
+                      <option value="INTEGER">INTEGER</option>
+                      <option value="REAL">REAL</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="row g-2 mb-3">
+                  <div class="col-md-6">
+                    <input type="text" name="k3_nama" class="form-control form-control-sm" placeholder="Kolom 3 (contoh: isi)">
+                  </div>
+                  <div class="col-md-6">
+                    <select name="k3_tipe" class="form-select form-select-sm">
+                      <option value="TEXT">TEXT</option>
+                      <option value="INTEGER">INTEGER</option>
+                      <option value="REAL">REAL</option>
+                    </select>
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-sm fw-semibold">Buat Tabel</button>
+              </form>
+            </div>
+          </div>
+        [@agam end if @]
+      [@agam end if @]
+    </main>
+  </div>
+</div>
+[@agam
+if db_file != "" then
+  db_tutup
+end if
+@]
+
+<script>
+  function pilihFileDbLokal(inputEl) {
+    if (!inputEl.files || !inputEl.files.length) return;
+    const file = inputEl.files[0];
+    const namaDb = (file.webkitRelativePath && file.webkitRelativePath.trim() !== "")
+      ? file.webkitRelativePath.trim()
+      : file.name.trim();
+
+    document.getElementById("inputPathBaru").value = namaDb;
+    document.getElementById("formBukaDb").submit();
+  }
+
+  function togglePilihSemua(source) {
+    const boxes = document.querySelectorAll(".row-check");
+    boxes.forEach(cb => { cb.checked = source.checked; });
+  }
+
+  function exportCsvTerpilih(linkEl) {
+    const checked = Array.from(document.querySelectorAll(".row-check:checked"))
+      .map(cb => cb.value.trim())
+      .filter(Boolean);
+    if (!checked.length) {
+      alert("Centang minimal satu baris terlebih dahulu untuk Export CSV terpilih.");
+      return false;
+    }
+    const baseUrl = linkEl.getAttribute("href").split("&rids=")[0];
+    linkEl.setAttribute("href", baseUrl + "&rids=" + encodeURIComponent(checked.join(",")));
+    return true;
+  }
+
+  function siapkanHapusTerpilih() {
+    const checked = Array.from(document.querySelectorAll(".row-check:checked")).map(cb => cb.value.trim()).filter(Boolean);
+    if (!checked.length) {
+      alert("Pilih minimal satu baris menggunakan checkbox terlebih dahulu.");
+      return false;
+    }
+    if (!confirm("Hapus " + checked.length + " baris yang dipilih?")) {
+      return false;
+    }
+    document.getElementById("ridsTerpilihInput").value = checked.join(",");
+    return true;
+  }
+
+  let selSedangEdit = null;
+
+  function mulaiInlineEdit(td) {
+    if (td.dataset.editing === "1") return;
+
+    if (selSedangEdit && selSedangEdit !== td) {
+      batalInlineEdit(selSedangEdit);
+    }
+
+    const rid = td.dataset.rid;
+    const col = td.dataset.col;
+    const nilaiLama = td.textContent;
+
+    td.dataset.editing = "1";
+    td.dataset.oldValue = nilaiLama;
+    selSedangEdit = td;
+
+    td.innerHTML = "";
+
+    const wrap = document.createElement("div");
+    wrap.className = "d-flex align-items-center gap-1";
+    wrap.onclick = (e) => e.stopPropagation();
+
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "form-control form-control-sm inline-edit-input";
+    inp.value = nilaiLama;
+
+    const btnSimpan = document.createElement("button");
+    btnSimpan.type = "button";
+    btnSimpan.className = "btn btn-sm btn-success py-0 px-2";
+    btnSimpan.title = "Simpan (Enter)";
+    btnSimpan.textContent = "✓";
+    btnSimpan.onclick = () => simpanInlineEdit(rid, col, inp.value);
+
+    const btnBatal = document.createElement("button");
+    btnBatal.type = "button";
+    btnBatal.className = "btn btn-sm btn-outline-secondary py-0 px-2";
+    btnBatal.title = "Batal (Esc)";
+    btnBatal.textContent = "✕";
+    btnBatal.onclick = () => batalInlineEdit(td);
+
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        simpanInlineEdit(rid, col, inp.value);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        batalInlineEdit(td);
+      }
+    });
+
+    wrap.appendChild(inp);
+    wrap.appendChild(btnSimpan);
+    wrap.appendChild(btnBatal);
+    td.appendChild(wrap);
+
+    inp.focus();
+    inp.select();
+  }
+
+  function batalInlineEdit(td) {
+    if (!td || td.dataset.editing !== "1") return;
+    td.textContent = td.dataset.oldValue || "";
+    delete td.dataset.editing;
+    delete td.dataset.oldValue;
+    if (selSedangEdit === td) {
+      selSedangEdit = null;
+    }
+  }
+
+  function simpanInlineEdit(rid, col, nilaiBaru) {
+    document.getElementById("inlineUpdRid").value = rid;
+    document.getElementById("inlineUpdCol").value = col;
+    document.getElementById("inlineUpdVal").value = nilaiBaru;
+    document.getElementById("formInlineUpdate").submit();
+  }
+
+  function editBarisPertama(btn) {
+    const tr = btn.closest("tr");
+    if (!tr) return;
+    const cells = tr.querySelectorAll("td.editable-cell");
+    if (!cells.length) return;
+    const targetCell = cells.length > 1 ? cells[1] : cells[0];
+    mulaiInlineEdit(targetCell);
+  }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
+[@agam
+end if
+@]

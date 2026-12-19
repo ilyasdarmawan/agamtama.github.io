@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <title>Monitoring Saham BBCA &amp; TLKM Realtime</title>
+</head>
+<body class="bg-dark text-light">
+  [@agam
+    db_buka "saham.db"
+    db_jalan "CREATE TABLE IF NOT EXISTS harga_saham (id INTEGER PRIMARY KEY AUTOINCREMENT, kode_saham TEXT, nama_emiten TEXT, harga_baru INTEGER, waktu_tick TEXT);"
+    db_kueri "q_saham" "SELECT id, kode_saham, nama_emiten, harga_baru FROM harga_saham ORDER BY id DESC LIMIT 40"
+  @]
+
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div>
+        <h1 class="h4 text-info mb-0">MONITORING SAHAM REALTIME: BBCA &amp; TLKM</h1>
+        <small class="text-secondary">Pergerakan naik/turun masing-masing saham via SSE kanal saham (tanpa reload)</small>
+      </div>
+      <span id="status-sse" class="badge bg-secondary">Menghubungkan...</span>
+    </div>
+
+    <div id="banner-sse" class="alert alert-info d-none py-2"></div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-md-6">
+        <div class="card bg-secondary bg-opacity-10 border-info h-100">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <h2 class="h5 mb-0 text-info">BBCA</h2>
+                <small class="text-secondary">Bank Central Asia</small>
+              </div>
+              <span id="badge-bbca" class="badge bg-secondary">FLAT 0%</span>
+            </div>
+            <div id="harga-bbca" class="fs-3 fw-bold mt-3">Rp 0</div>
+            <small id="info-bbca" class="text-secondary">Belum ada tick</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="card bg-secondary bg-opacity-10 border-warning h-100">
+          <div class="card-body">
+            <div class="d-flex justify-content-between align-items-center">
+              <div>
+                <h2 class="h5 mb-0 text-warning">TLKM</h2>
+                <small class="text-secondary">Telkom Indonesia</small>
+              </div>
+              <span id="badge-tlkm" class="badge bg-secondary">FLAT 0%</span>
+            </div>
+            <div id="harga-tlkm" class="fs-3 fw-bold mt-3">Rp 0</div>
+            <small id="info-tlkm" class="text-secondary">Belum ada tick</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card bg-secondary bg-opacity-10 border-info mb-4">
+      <div class="card-header fw-bold text-info d-flex justify-content-between align-items-center">
+        <span>Grafik Pergerakan Terpisah (BBCA = Biru, TLKM = Kuning)</span>
+        <span class="small">
+          <span class="badge bg-info text-dark me-1">BBCA</span>
+          <span class="badge bg-warning text-dark">TLKM</span>
+        </span>
+      </div>
+      <div class="card-body">
+        <svg id="grafik-dua-saham" viewBox="0 0 800 240" class="w-100 bg-black rounded border border-secondary" style="height:240px;"></svg>
+      </div>
+    </div>
+
+    <div class="card bg-secondary bg-opacity-10 border-secondary">
+      <div class="card-header fw-bold">Riwayat Tick Terbaru</div>
+      <div class="table-responsive">
+        <table id="tabel-saham" class="table table-dark table-striped table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Kode</th>
+              <th>Emiten</th>
+              <th>Harga (Rp)</th>
+            </tr>
+          </thead>
+          <tbody>
+            [@agam
+              while db_baris("q_saham") do
+                var r_id = 0
+                var r_kode = ""
+                var r_emiten = ""
+                var r_harga = 0
+                db_ambil "q_saham" "id" ke r_id
+                db_ambil "q_saham" "kode_saham" ke r_kode
+                db_ambil "q_saham" "nama_emiten" ke r_emiten
+                db_ambil "q_saham" "harga_baru" ke r_harga
+            @]
+              <tr>
+                <td class="id-cell">[@= r_id @]</td>
+                <td class="kode-cell"><strong>[@= r_kode @]</strong></td>
+                <td>[@= r_emiten @]</td>
+                <td class="harga-cell">[@= r_harga @]</td>
+              </tr>
+            [@agam
+              end while
+              db_tutup
+            @]
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="mt-3">
+      <a href="/contoh_2/update_saham.agam" class="btn btn-outline-info btn-sm">+ Update BBCA / TLKM</a>
+    </div>
+  </div>
+
+  <script>
+    const rows = Array.from(document.querySelectorAll("#tabel-saham tbody tr"));
+    const ticks = rows.map(tr => ({
+      id: Number((tr.querySelector(".id-cell")?.textContent || "0").trim()) || 0,
+      kode: (tr.querySelector(".kode-cell")?.textContent || "").trim().toUpperCase(),
+      harga: Number((tr.querySelector(".harga-cell")?.textContent || "0").replace(/[^0-9.-]/g, "")) || 0
+    })).reverse();
+
+    let lastId = ticks.reduce((mx, item) => (item.id > mx ? item.id : mx), 0);
+
+    function formatRupiah(n) {
+      return "Rp " + (Number(n) || 0).toLocaleString("id-ID");
+    }
+
+    function updateKartuSaham(kode, elHarga, elBadge, elInfo) {
+      const list = ticks.filter(t => t.kode === kode);
+      if (!elHarga || !elBadge || !elInfo) return;
+      if (list.length === 0) {
+        elHarga.textContent = "Rp 0";
+        elBadge.className = "badge bg-secondary";
+        elBadge.textContent = "MENUNGGU";
+        elInfo.textContent = "Belum ada data tick";
+        return;
+      }
+      const last = list[list.length - 1].harga;
+      const prev = list.length > 1 ? list[list.length - 2].harga : last;
+      const diff = last - prev;
+      const pct = prev > 0 ? ((diff / prev) * 100).toFixed(2) : "0.00";
+
+      elHarga.textContent = formatRupiah(last);
+      if (diff > 0) {
+        elBadge.className = "badge bg-success";
+        elBadge.textContent = "NAIK +" + pct + "%";
+        elInfo.textContent = "Sebelumnya " + formatRupiah(prev) + " (+" + diff + " pt)";
+      } else if (diff < 0) {
+        elBadge.className = "badge bg-danger";
+        elBadge.textContent = "TURUN " + pct + "%";
+        elInfo.textContent = "Sebelumnya " + formatRupiah(prev) + " (" + diff + " pt)";
+      } else {
+        elBadge.className = "badge bg-secondary";
+        elBadge.textContent = "FLAT 0.00%";
+        elInfo.textContent = "Harga tetap " + formatRupiah(prev);
+      }
+    }
+
+    function buatGaris(arr, minV, span, color) {
+      if (!arr || arr.length === 0) return "";
+      const w = 800, h = 240, padX = 36, padY = 24;
+      const pts = arr.map((v, idx) => {
+        const x = arr.length === 1 ? w / 2 : padX + (idx * (w - padX * 2)) / (arr.length - 1);
+        const y = h - padY - ((v - minV) / span) * (h - padY * 2);
+        return { x, y };
+      });
+      const poly = pts.map(p => p.x.toFixed(1) + "," + p.y.toFixed(1)).join(" ");
+      const dots = pts.map(p => '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="4" fill="' + color + '"/>').join("");
+      return '<polyline points="' + poly + '" fill="none" stroke="' + color + '" stroke-width="2.5"/>' + dots;
+    }
+
+    function renderGrafik() {
+      const bbcaVals = ticks.filter(t => t.kode === "BBCA").slice(-25).map(t => t.harga);
+      const tlkmVals = ticks.filter(t => t.kode === "TLKM").slice(-25).map(t => t.harga);
+      const allVals = bbcaVals.concat(tlkmVals);
+      const svg = document.getElementById("grafik-dua-saham");
+
+      if (svg && allVals.length > 0) {
+        const minV = Math.min(...allVals);
+        const maxV = Math.max(...allVals);
+        const span = (maxV - minV) === 0 ? 1 : (maxV - minV);
+        svg.innerHTML =
+          buatGaris(bbcaVals, minV, span, "#38bdf8") +
+          buatGaris(tlkmVals, minV, span, "#facc15");
+      }
+    }
+
+    function tambahBarisTabel(id, kode, emiten, harga) {
+      const tbody = document.querySelector("#tabel-saham tbody");
+      if (!tbody) return;
+      const tr = document.createElement("tr");
+
+      const tdId = document.createElement("td");
+      tdId.className = "id-cell";
+      tdId.textContent = String(id);
+
+      const tdKode = document.createElement("td");
+      tdKode.className = "kode-cell";
+      const strong = document.createElement("strong");
+      strong.textContent = kode;
+      tdKode.appendChild(strong);
+
+      const tdEmiten = document.createElement("td");
+      tdEmiten.textContent = emiten;
+
+      const tdHarga = document.createElement("td");
+      tdHarga.className = "harga-cell";
+      tdHarga.textContent = String(harga);
+
+      tr.append(tdId, tdKode, tdEmiten, tdHarga);
+      tbody.prepend(tr);
+
+      while (tbody.rows.length > 40) {
+        tbody.deleteRow(tbody.rows.length - 1);
+      }
+    }
+
+    function parsePesanSaham(raw) {
+      const text = String(raw || "").trim();
+      const m = text.match(/^([A-Za-z0-9_]+)\s*(?:->|\|)\s*(?:Rp\s*)?([0-9.,-]+)/i);
+      if (!m) return null;
+      const kode = m[1].toUpperCase();
+      const harga = Number(m[2].replace(/[^0-9.-]/g, "")) || 0;
+      const emiten = kode === "TLKM" ? "Telkom Indonesia" : (kode === "BBCA" ? "Bank Central Asia" : kode);
+      return { kode, emiten, harga };
+    }
+
+    updateKartuSaham("BBCA", document.getElementById("harga-bbca"), document.getElementById("badge-bbca"), document.getElementById("info-bbca"));
+    updateKartuSaham("TLKM", document.getElementById("harga-tlkm"), document.getElementById("badge-tlkm"), document.getElementById("info-tlkm"));
+    renderGrafik();
+
+    const badge = document.getElementById("status-sse");
+    const banner = document.getElementById("banner-sse");
+    const es = new EventSource("/events?channel=saham");
+
+    es.onopen = () => {
+      if (badge) {
+        badge.className = "badge bg-success";
+        badge.textContent = "LIVE REALTIME";
+      }
+    };
+
+    function tanganiUpdateSaham(rawData) {
+      if (banner) {
+        banner.textContent = "UPDATE SAHAM: " + rawData;
+        banner.classList.remove("d-none");
+      }
+
+      const parsed = parsePesanSaham(rawData);
+      if (!parsed) return;
+
+      lastId += 1;
+      ticks.push({ id: lastId, kode: parsed.kode, harga: parsed.harga });
+      if (ticks.length > 80) ticks.shift();
+
+      if (parsed.kode === "BBCA") {
+        updateKartuSaham("BBCA", document.getElementById("harga-bbca"), document.getElementById("badge-bbca"), document.getElementById("info-bbca"));
+      } else if (parsed.kode === "TLKM") {
+        updateKartuSaham("TLKM", document.getElementById("harga-tlkm"), document.getElementById("badge-tlkm"), document.getElementById("info-tlkm"));
+      }
+
+      renderGrafik();
+      tambahBarisTabel(lastId, parsed.kode, parsed.emiten, parsed.harga);
+    }
+
+    es.addEventListener("pesan", (e) => tanganiUpdateSaham(e.data));
+    es.onmessage = (e) => tanganiUpdateSaham(e.data);
+
+    es.onerror = () => {
+      if (badge) {
+        badge.className = "badge bg-warning text-dark";
+        badge.textContent = "RECONNECTING...";
+      }
+    };
+  </script>
+</body>
+</html>

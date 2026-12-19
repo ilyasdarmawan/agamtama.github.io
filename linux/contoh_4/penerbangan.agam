@@ -1,0 +1,95 @@
+[@agam
+  db_buka "bandara.db"
+  db_jalan "CREATE TABLE IF NOT EXISTS jadwal_terbang (id INTEGER PRIMARY KEY AUTOINCREMENT, kode TEXT, tujuan TEXT, jam TEXT, gate TEXT, status TEXT)"
+  db_jalan "INSERT INTO jadwal_terbang (kode, tujuan, jam, gate, status) SELECT 'GA-402', 'Denpasar (DPS)', '10:30', 'A2', 'BOARDING' WHERE NOT EXISTS (SELECT 1 FROM jadwal_terbang)"
+  db_kueri "jadwal" "SELECT kode, tujuan, jam, gate, status FROM jadwal_terbang ORDER BY jam ASC"
+
+  var kode = ""
+  var tujuan = ""
+  var jam = ""
+  var gate = ""
+  var status = ""
+@]
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <title>Papan Info Penerbangan - Realtime</title>
+</head>
+<body class="bg-dark text-light">
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h3 text-warning mb-0">JADWAL KEBERANGKATAN PESAWAT</h1>
+      <span id="badge-live" class="badge bg-secondary">Menghubungkan...</span>
+    </div>
+
+    <div id="alert-live" class="alert alert-warning d-none py-2"></div>
+
+    <div class="table-responsive">
+      <table class="table table-dark table-striped table-bordered align-middle">
+        <thead class="table-warning text-dark">
+          <tr>
+            <th>Kode</th>
+            <th>Tujuan</th>
+            <th>Jam</th>
+            <th>Gate</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="tabel-penerbangan">
+          [@agam while db_baris("jadwal") do @]
+            [@agam
+              db_ambil "jadwal" "kode" ke kode
+              db_ambil "jadwal" "tujuan" ke tujuan
+              db_ambil "jadwal" "jam" ke jam
+              db_ambil "jadwal" "gate" ke gate
+              db_ambil "jadwal" "status" ke status
+            @]
+            <tr>
+              <td><strong>[@= kode @]</strong></td>
+              <td>[@= tujuan @]</td>
+              <td>[@= jam @]</td>
+              <td><span class="badge bg-info text-dark">[@= gate @]</span></td>
+              <td>[@= status @]</td>
+            </tr>
+          [@agam end while @]
+        </tbody>
+      </table>
+    </div>
+
+    <a href="/contoh_4/operator_penerbangan.agam" class="btn btn-outline-warning btn-sm">Buka Panel Operator</a>
+  </div>
+
+  <script>
+    const es = new EventSource("/events?channel=penerbangan");
+    const badge = document.getElementById("badge-live");
+    const alertBox = document.getElementById("alert-live");
+    let reloadTimer = null;
+
+    function setLive() {
+      badge.className = "badge bg-success";
+      badge.textContent = "LIVE REALTIME";
+    }
+
+    function tanganiUpdate(raw) {
+      if (!raw) return;
+      alertBox.textContent = "UPDATE TERBARU: " + raw;
+      alertBox.classList.remove("d-none");
+      clearTimeout(reloadTimer);
+      reloadTimer = setTimeout(() => location.reload(), 900);
+    }
+
+    es.onopen = setLive;
+    es.addEventListener("siap", setLive);
+    es.addEventListener("pesan", (e) => tanganiUpdate(e.data));
+    es.onmessage = (e) => tanganiUpdate(e.data);
+    es.onerror = () => {
+      badge.className = "badge bg-danger";
+      badge.textContent = "TERPUTUS";
+    };
+  </script>
+</body>
+</html>
+[@agam db_tutup @]

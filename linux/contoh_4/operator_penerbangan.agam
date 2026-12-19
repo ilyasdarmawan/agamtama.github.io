@@ -1,0 +1,169 @@
+[@agam
+  var aksi = ""
+  var kode = ""
+  var tujuan = ""
+  var jam = ""
+  var gate = ""
+  var status = "ON TIME"
+  var info = ""
+  var err_msg = ""
+
+  var r_id = 0
+  var r_kode = ""
+  var r_tujuan = ""
+  var r_jam = ""
+  var r_gate = ""
+  var r_status = ""
+
+  ambil_post "aksi" ke aksi
+  ambil_post "kode" ke kode
+  ambil_post "tujuan" ke tujuan
+  ambil_post "jam" ke jam
+  ambil_post "gate" ke gate
+  ambil_post "status" ke status
+
+  aksi = trim(ke_string(aksi))
+  kode = huruf_besar(trim(ke_string(kode)))
+  tujuan = trim(ke_string(tujuan))
+  jam = trim(ke_string(jam))
+  gate = huruf_besar(trim(ke_string(gate)))
+  status = huruf_besar(trim(ke_string(status)))
+  if status == "" then
+    status = "ON TIME"
+  end if
+
+  db_buka "bandara.db"
+  db_jalan "CREATE TABLE IF NOT EXISTS jadwal_terbang (id INTEGER PRIMARY KEY AUTOINCREMENT, kode TEXT, tujuan TEXT, jam TEXT, gate TEXT, status TEXT)"
+
+  if metode_http() == "POST" dan aksi == "tambah" then
+    if kode == "" atau tujuan == "" atau jam == "" atau gate == "" then
+      err_msg = "Kode, tujuan, jam, dan gate wajib diisi."
+    else
+      db_jalan_param("INSERT INTO jadwal_terbang (kode, tujuan, jam, gate, status) VALUES (?, ?, ?, ?, ?)", kode, tujuan, jam, gate, status)
+      var pesan_tambah = "Penerbangan baru " + kode + " ke " + tujuan + " (" + jam + ") Gate " + gate + " - " + status
+      siarkan "penerbangan" pesan_tambah
+      info = "Jadwal " + kode + " ditambahkan & disiarkan ke papan!"
+    end if
+  end if
+
+  if metode_http() == "POST" dan aksi == "ubah" then
+    if kode == "" atau gate == "" atau status == "" then
+      err_msg = "Kode pesawat, gate baru, dan status wajib diisi."
+    else
+      db_jalan_param("UPDATE jadwal_terbang SET status = ?, gate = ? WHERE kode = ?", status, gate, kode)
+      var pesan_ubah = "Status " + kode + " berubah menjadi " + status + " (Gate " + gate + ")"
+      siarkan "penerbangan" pesan_ubah
+      info = "Status " + kode + " diperbarui & disiarkan secara realtime!"
+    end if
+  end if
+
+  db_kueri "daftar_jadwal" "SELECT id, kode, tujuan, jam, gate, status FROM jadwal_terbang ORDER BY jam ASC"
+@]
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <title>Operator Penerbangan</title>
+</head>
+<body class="bg-light">
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h4 mb-0">Panel Operator Penerbangan</h1>
+      <a href="/contoh_4/penerbangan.agam" target="_blank" class="btn btn-dark btn-sm">Lihat Layar Publik</a>
+    </div>
+
+    [@agam if err_msg != "" then @]
+      <div class="alert alert-danger">[@= err_msg @]</div>
+    [@agam end if @]
+
+    [@agam if info != "" then @]
+      <div class="alert alert-success">[@= info @]</div>
+    [@agam end if @]
+
+    <div class="row g-3">
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-header fw-bold">Tambah Jadwal Penerbangan</div>
+          <div class="card-body">
+            <form method="post" action="/contoh_4/operator_penerbangan.agam" class="vstack gap-2">
+              <input type="hidden" name="aksi" value="tambah">
+              <input name="kode" class="form-control" maxlength="32" placeholder="Kode (mis. ID-6510)" required>
+              <input name="tujuan" class="form-control" maxlength="64" placeholder="Tujuan (mis. Makassar UPG)" required>
+              <input name="jam" class="form-control" maxlength="16" placeholder="Jam (mis. 13:45)" required>
+              <input name="gate" class="form-control" maxlength="16" placeholder="Gate (mis. C3)" required>
+              <select name="status" class="form-select">
+                <option value="ON TIME">ON TIME</option>
+                <option value="BOARDING">BOARDING</option>
+                <option value="DELAYED">DELAYED</option>
+                <option value="DEPARTED">DEPARTED</option>
+              </select>
+              <button class="btn btn-primary">Simpan &amp; Siarkan</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-6">
+        <div class="card">
+          <div class="card-header fw-bold">Update Status / Gate</div>
+          <div class="card-body">
+            <form method="post" action="/operator_penerbangan.agam" class="vstack gap-2">
+              <input type="hidden" name="aksi" value="ubah">
+              <input name="kode" class="form-control" maxlength="32" placeholder="Kode Pesawat (mis. GA-402)" required>
+              <input name="gate" class="form-control" maxlength="16" placeholder="Gate Baru (mis. A4)" required>
+              <select name="status" class="form-select">
+                <option value="ON TIME">ON TIME</option>
+                <option value="BOARDING">BOARDING</option>
+                <option value="FINAL CALL">FINAL CALL</option>
+                <option value="DELAYED">DELAYED</option>
+                <option value="DEPARTED">DEPARTED</option>
+              </select>
+              <button class="btn btn-warning">Update &amp; Siarkan</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card mt-4">
+      <div class="card-header fw-bold">Daftar Jadwal Saat Ini</div>
+      <div class="table-responsive">
+        <table class="table table-sm table-striped mb-0">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Kode</th>
+              <th>Tujuan</th>
+              <th>Jam</th>
+              <th>Gate</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            [@agam while db_baris("daftar_jadwal") do @]
+              [@agam
+                db_ambil "daftar_jadwal" "id" ke r_id
+                db_ambil "daftar_jadwal" "kode" ke r_kode
+                db_ambil "daftar_jadwal" "tujuan" ke r_tujuan
+                db_ambil "daftar_jadwal" "jam" ke r_jam
+                db_ambil "daftar_jadwal" "gate" ke r_gate
+                db_ambil "daftar_jadwal" "status" ke r_status
+              @]
+              <tr>
+                <td>[@= r_id @]</td>
+                <td>[@= r_kode @]</td>
+                <td>[@= r_tujuan @]</td>
+                <td>[@= r_jam @]</td>
+                <td>[@= r_gate @]</td>
+                <td>[@= r_status @]</td>
+              </tr>
+            [@agam end while @]
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+[@agam db_tutup @]

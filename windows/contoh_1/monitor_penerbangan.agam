@@ -1,0 +1,193 @@
+[@agam
+  db_buka "penerbangan_foto.db"
+  db_jalan "CREATE TABLE IF NOT EXISTS jadwal_foto (id INTEGER PRIMARY KEY AUTOINCREMENT, kode_penerbangan TEXT, operator TEXT, rute TEXT, status_info TEXT, nama_file TEXT, waktu_input TEXT);"
+  db_kueri "q_foto" "SELECT id, kode_penerbangan, operator, rute, status_info, nama_file FROM jadwal_foto ORDER BY id DESC"
+
+  var f_id = 0
+  var f_kode = ""
+  var f_op = ""
+  var f_rute = ""
+  var f_status = ""
+  var f_file = ""
+@]
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <title>Layar Realtime Penerbangan &amp; Foto</title>
+  <style>
+    .foto-thumb { width: 110px; height: 70px; object-fit: cover; border-radius: 6px; background: #1e293b; }
+  </style>
+</head>
+<body class="bg-dark text-light">
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div>
+        <h1 class="h4 text-warning mb-0">MONITOR PENERBANGAN, OPERATOR &amp; FOTO REALTIME</h1>
+        <small class="text-secondary">Otomatis terupdate setiap ada upload foto baru</small>
+      </div>
+      <span id="status-sse" class="badge bg-secondary">Menghubungkan...</span>
+    </div>
+
+    <div id="banner-sse" class="alert alert-warning d-none py-2"></div>
+
+    <div class="card bg-secondary bg-opacity-10 border-warning">
+      <div class="card-header fw-bold text-warning">Daftar Penerbangan &amp; Foto Terunggah</div>
+      <div class="table-responsive">
+        <table class="table table-dark table-striped table-bordered align-middle mb-0">
+          <thead class="table-warning text-dark">
+            <tr>
+              <th>Foto</th>
+              <th>Kode</th>
+              <th>Operator</th>
+              <th>Rute</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tabel-foto">
+            [@agam while db_baris("q_foto") do @]
+              [@agam
+                db_ambil "q_foto" "id" ke f_id
+                db_ambil "q_foto" "kode_penerbangan" ke f_kode
+                db_ambil "q_foto" "operator" ke f_op
+                db_ambil "q_foto" "rute" ke f_rute
+                db_ambil "q_foto" "status_info" ke f_status
+                db_ambil "q_foto" "nama_file" ke f_file
+              @]
+              <tr data-file="[@= f_file @]">
+                <td class="col-foto">-</td>
+                <td class="col-kode"><strong>[@= f_kode @]</strong></td>
+                <td class="col-op">[@= f_op @]</td>
+                <td class="col-rute">[@= f_rute @]</td>
+                <td class="col-status"><span class="badge bg-info text-dark">[@= f_status @]</span></td>
+              </tr>
+            [@agam end while @]
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="mt-3">
+      <a href="/contoh_1/upload_penerbangan.agam" class="btn btn-outline-warning btn-sm">+ Upload Foto Baru</a>
+    </div>
+  </div>
+
+  <script>
+    const es = new EventSource("/events?channel=penerbangan_foto");
+    const badge = document.getElementById("status-sse");
+    const banner = document.getElementById("banner-sse");
+    const tbody = document.getElementById("tabel-foto");
+
+    function bersihkanTeks(val) {
+      const s = String(val || "").trim();
+      if (!s || s.includes("form-data") || s.includes("WebKitFormBoundary")) return "";
+      return s;
+    }
+
+    function buatUrlFoto(rawName) {
+      let bersih = bersihkanTeks(rawName).replace(/\\/g, "/");
+      if (!bersih) return "";
+      if (bersih.startsWith("/")) return bersih;
+      if (bersih.startsWith("uploads/")) return "/" + bersih;
+      return "/uploads/" + encodeURIComponent(bersih);
+    }
+
+    function renderSelFoto(tdEl, namaFile, altText) {
+      tdEl.innerHTML = "";
+      const url = buatUrlFoto(namaFile);
+      if (!url) {
+        tdEl.innerHTML = '<span class="text-secondary small">Tidak ada foto</span>';
+        return;
+      }
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = altText || "Foto";
+      img.className = "foto-thumb border border-secondary";
+      img.onerror = () => {
+        tdEl.innerHTML = '<span class="text-danger small d-block">Gagal muat</span><code class="small text-secondary">' + url + '</code>';
+      };
+
+      link.appendChild(img);
+      tdEl.appendChild(link);
+    }
+
+    Array.from(tbody.querySelectorAll("tr")).forEach(tr => {
+      const kodeBersih = bersihkanTeks(tr.querySelector(".col-kode")?.textContent);
+      const opBersih = bersihkanTeks(tr.querySelector(".col-op")?.textContent);
+      const ruteBersih = bersihkanTeks(tr.querySelector(".col-rute")?.textContent);
+      const namaFile = tr.dataset.file || "";
+
+      if (!kodeBersih && !opBersih) {
+        tr.remove();
+        return;
+      }
+
+      if (tr.querySelector(".col-op")) tr.querySelector(".col-op").textContent = opBersih || "-";
+      if (tr.querySelector(".col-rute")) tr.querySelector(".col-rute").textContent = ruteBersih || "-";
+
+      const tdFoto = tr.querySelector(".col-foto");
+      if (tdFoto) renderSelFoto(tdFoto, namaFile, kodeBersih);
+    });
+
+    function tambahBarisFoto(kode, op, rute, status, namaFile) {
+      const tr = document.createElement("tr");
+      tr.dataset.file = namaFile;
+
+      const tdFoto = document.createElement("td");
+      tdFoto.className = "col-foto";
+      renderSelFoto(tdFoto, namaFile, kode);
+
+      const tdKode = document.createElement("td");
+      tdKode.className = "col-kode";
+      const strong = document.createElement("strong");
+      strong.textContent = bersihkanTeks(kode) || "-";
+      tdKode.appendChild(strong);
+
+      const tdOp = document.createElement("td");
+      tdOp.className = "col-op";
+      tdOp.textContent = bersihkanTeks(op) || "-";
+
+      const tdRute = document.createElement("td");
+      tdRute.className = "col-rute";
+      tdRute.textContent = bersihkanTeks(rute) || "-";
+
+      const tdStatus = document.createElement("td");
+      tdStatus.className = "col-status";
+      const spanBadge = document.createElement("span");
+      spanBadge.className = "badge bg-info text-dark";
+      spanBadge.textContent = bersihkanTeks(status) || "Boarding";
+      tdStatus.appendChild(spanBadge);
+
+      tr.append(tdFoto, tdKode, tdOp, tdRute, tdStatus);
+      tbody.prepend(tr);
+    }
+
+    es.onopen = () => {
+      badge.className = "badge bg-success";
+      badge.textContent = "LIVE REALTIME";
+    };
+    es.onerror = () => {
+      badge.className = "badge bg-danger";
+      badge.textContent = "TERPUTUS";
+    };
+    es.addEventListener("pesan", (e) => {
+      const parts = String(e.data || "").split("|");
+      if (parts[0] === "FOTO" && parts.length >= 6) {
+        tambahBarisFoto(parts[1], parts[2], parts[3], parts[4], parts[5]);
+        banner.textContent = "UPDATE BARU: Foto " + parts[5] + " (" + parts[1] + " - " + parts[2] + ")";
+      } else {
+        banner.textContent = "UPDATE BARU: " + e.data;
+      }
+      banner.classList.remove("d-none");
+    });
+  </script>
+</body>
+</html>
+[@agam db_tutup @]

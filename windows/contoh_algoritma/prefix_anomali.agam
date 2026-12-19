@@ -1,0 +1,25 @@
+[@agam
+  var arus = [100, 120, 115, 480, 130, 125]
+  var prefix = 0
+  var anomali = ""
+  var i = 0
+  while i < panjang(arus)
+    var nilai = arus[i]
+    var prefix = prefix + nilai
+    if i > 0
+      var rata_prev = ke_float(prefix - nilai) / ke_float(i)
+      if ke_float(nilai) > (rata_prev * 2.5)
+        if anomali != ""
+          var anomali = anomali + ", "
+        end if
+        var anomali = anomali + "idx " + ke_string(i) + "=" + ke_string(nilai)
+      end if
+    end if
+    var i = i + 1
+  next
+
+  if anomali == ""
+    var anomali = "tidak ada"
+  end if
+  respon raw "Total=" + ke_string(prefix) + " | Lonjakan=" + anomali
+@]

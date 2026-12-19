@@ -1,0 +1,1431 @@
+[@agam
+// phpMyAdmin-style MySQL Manager — Agamtama Runtime v3.6
+var db_host = "127.0.0.1"
+var db_port_str = "3306"
+var db_port = 3306
+var db_user = "root"
+var db_pass = ""
+var db_terpilih = ""
+var tabel_terpilih = ""
+var tab_aktif = "jelajah"
+var nama_db_baru = ""
+var nama_tabel = ""
+
+var kata_cari = ""
+var halaman_aktif = 1
+var ukuran_halaman = 10
+var total_baris_data = 0
+var total_halaman = 1
+
+var sess_port = ""
+session_get "mysql_port" ke sess_port
+sess_port = trim(sess_port)
+if sess_port != "" then
+  var p_awal = ke_int(sess_port)
+  if p_awal > 0 then
+    db_port_str = ke_string(p_awal)
+    db_port = p_awal
+  end if
+end if
+
+var k1_nama = "id"
+var k1_tipe = "INT AUTO_INCREMENT PRIMARY KEY"
+var k2_nama = ""
+var k2_tipe = "VARCHAR(255)"
+var k3_nama = ""
+var k3_tipe = "VARCHAR(255)"
+var k4_nama = ""
+var k4_tipe = "INT"
+
+var daftar_db = []
+var daftar_tabel = []
+var daftar_kolom = []
+var daftar_kolom_tipe = []
+var daftar_kolom_null = []
+var daftar_kolom_key = []
+var daftar_kolom_default = []
+var daftar_kolom_extra = []
+var daftar_data = []
+
+var edit_id_aktif = ""
+var pesan_sukses = ""
+var pesan_error = ""
+var info_sql_terakhir = ""
+var status_konek = 0
+
+var abaikan_csrf_dev = 1
+var csrf_ok = 1
+var csrf_post = ""
+if metode_http == "POST" then
+  ambil_post "_csrf" ke csrf_post
+  csrf_post = trim(csrf_post)
+  if abaikan_csrf_dev == 0 then
+    if validasi_csrf() == 0 then
+      csrf_ok = 0
+      pesan_error = "Token CSRF tidak valid."
+    end if
+  end if
+end if
+
+var aksi = ""
+if metode_http == "POST" dan csrf_ok == 1 then
+  var p_host = ""
+  var p_port = ""
+  var p_user = ""
+  var p_pass = ""
+  var p_db_terpilih = ""
+  var p_tabel_terpilih = ""
+  var p_tab_aktif = ""
+  var p_edit_aktif = ""
+  var p_kata_cari = ""
+  var p_halaman = ""
+
+  ambil_post "aksi" ke aksi
+  ambil_post "host" ke p_host
+  ambil_post "port" ke p_port
+  ambil_post "user" ke p_user
+  ambil_post "pass" ke p_pass
+  ambil_post "db_terpilih" ke p_db_terpilih
+  ambil_post "tabel_terpilih" ke p_tabel_terpilih
+  ambil_post "tab_aktif" ke p_tab_aktif
+  ambil_post "edit_id_aktif" ke p_edit_aktif
+  ambil_post "kata_cari" ke p_kata_cari
+  ambil_post "halaman_aktif" ke p_halaman
+
+  aksi = trim(aksi)
+  edit_id_aktif = trim(p_edit_aktif)
+  kata_cari = trim(p_kata_cari)
+
+  var hal_bersih = trim(p_halaman)
+  if hal_bersih != "" then
+    var hal_tmp = ke_int(hal_bersih)
+    if hal_tmp >= 1 then
+      halaman_aktif = hal_tmp
+    end if
+  end if
+
+  if trim(p_tab_aktif) != "" then
+    tab_aktif = trim(p_tab_aktif)
+  end if
+
+  if trim(p_host) != "" then
+    db_host = trim(p_host)
+  end if
+  if trim(p_port) != "" then
+    db_port_str = trim(p_port)
+  end if
+  var port_tmp = ke_int(db_port_str)
+  if port_tmp > 0 then
+    db_port = port_tmp
+    db_port_str = ke_string(port_tmp)
+  else
+    db_port_str = "3306"
+    db_port = 3306
+  end if
+  session_set "mysql_port" db_port_str
+
+  if trim(p_user) != "" then
+    db_user = trim(p_user)
+  end if
+
+  db_pass = p_pass
+  db_terpilih = trim(bersih_sql(p_db_terpilih))
+  tabel_terpilih = trim(bersih_sql(p_tabel_terpilih))
+
+  if aksi == "cari_data" then
+    halaman_aktif = 1
+    tab_aktif = "jelajah"
+  elseif aksi == "reset_cari" then
+    kata_cari = ""
+    halaman_aktif = 1
+    tab_aktif = "jelajah"
+  elseif aksi == "ganti_halaman" then
+    tab_aktif = "jelajah"
+  end if
+
+  status_konek = mysql_buka(db_host, db_port, db_user, db_pass, "")
+
+  if status_konek == 1 then
+    if aksi == "muat_db" then
+      pesan_sukses = "Terhubung ke " + db_user + "@" + db_host + ":" + db_port_str
+    end if
+
+    if aksi == "buat_db" then
+      var p_nama_db_baru = ""
+      ambil_post "nama_db_baru" ke p_nama_db_baru
+      nama_db_baru = trim(bersih_sql(p_nama_db_baru))
+      if nama_db_baru == "" then
+        pesan_error = "Nama database baru wajib diisi."
+      else
+        var sql_cdb = "CREATE DATABASE IF NOT EXISTS `" + nama_db_baru + "` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+        db_jalan sql_cdb
+        info_sql_terakhir = sql_cdb
+        db_terpilih = nama_db_baru
+        tabel_terpilih = ""
+        halaman_aktif = 1
+        pesan_sukses = "Database `" + db_terpilih + "` berhasil dibuat."
+      end if
+    end if
+
+    if aksi == "hapus_db" then
+      var p_target_db = ""
+      ambil_post "target_kunci" ke p_target_db
+      var db_hapus = trim(bersih_sql(p_target_db))
+      if db_hapus == "" then
+        pesan_error = "Nama database yang akan dihapus tidak valid."
+      elseif db_hapus == "information_schema" or db_hapus == "performance_schema" or db_hapus == "mysql" or db_hapus == "sys" then
+        pesan_error = "Database sistem `" + db_hapus + "` tidak boleh dihapus."
+      else
+        var sql_ddb = "DROP DATABASE IF EXISTS `" + db_hapus + "`"
+        db_jalan sql_ddb
+        info_sql_terakhir = sql_ddb
+        if db_terpilih == db_hapus then
+          db_terpilih = ""
+          tabel_terpilih = ""
+        end if
+        edit_id_aktif = ""
+        halaman_aktif = 1
+        pesan_sukses = "Database `" + db_hapus + "` berhasil dihapus."
+      end if
+    end if
+
+    if aksi == "buat_tabel" then
+      var p_nama_tabel = ""
+      var p_k1_nama = ""
+      var p_k1_tipe = ""
+      var p_k2_nama = ""
+      var p_k2_tipe = ""
+      var p_k3_nama = ""
+      var p_k3_tipe = ""
+      var p_k4_nama = ""
+      var p_k4_tipe = ""
+
+      ambil_post "nama_tabel" ke p_nama_tabel
+      ambil_post "k1_nama" ke p_k1_nama
+      ambil_post "k1_tipe" ke p_k1_tipe
+      ambil_post "k2_nama" ke p_k2_nama
+      ambil_post "k2_tipe" ke p_k2_tipe
+      ambil_post "k3_nama" ke p_k3_nama
+      ambil_post "k3_tipe" ke p_k3_tipe
+      ambil_post "k4_nama" ke p_k4_nama
+      ambil_post "k4_tipe" ke p_k4_tipe
+
+      nama_tabel = trim(bersih_sql(p_nama_tabel))
+      k1_nama = trim(bersih_sql(p_k1_nama))
+      k1_tipe = trim(bersih_sql(p_k1_tipe))
+      k2_nama = trim(bersih_sql(p_k2_nama))
+      k2_tipe = trim(bersih_sql(p_k2_tipe))
+      k3_nama = trim(bersih_sql(p_k3_nama))
+      k3_tipe = trim(bersih_sql(p_k3_tipe))
+      k4_nama = trim(bersih_sql(p_k4_nama))
+      k4_tipe = trim(bersih_sql(p_k4_tipe))
+
+      if db_terpilih == "" then
+        pesan_error = "Pilih database terlebih dahulu sebelum membuat tabel."
+      elseif nama_tabel == "" or k1_nama == "" then
+        pesan_error = "Nama tabel dan minimal Kolom 1 wajib diisi."
+      else
+        db_jalan "USE `" + db_terpilih + "`"
+        var sql_ddl = "CREATE TABLE IF NOT EXISTS `" + nama_tabel + "` (`" + k1_nama + "` " + k1_tipe
+        if k2_nama != "" then
+          sql_ddl = sql_ddl + ", `" + k2_nama + "` " + k2_tipe
+        end if
+        if k3_nama != "" then
+          sql_ddl = sql_ddl + ", `" + k3_nama + "` " + k3_tipe
+        end if
+        if k4_nama != "" then
+          sql_ddl = sql_ddl + ", `" + k4_nama + "` " + k4_tipe
+        end if
+        sql_ddl = sql_ddl + ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+
+        db_jalan sql_ddl
+        info_sql_terakhir = sql_ddl
+        tabel_terpilih = nama_tabel
+        halaman_aktif = 1
+        tab_aktif = "jelajah"
+        pesan_sukses = "Tabel `" + nama_tabel + "` berhasil dibuat di `" + db_terpilih + "`."
+      end if
+    end if
+
+    if aksi == "hapus_tabel" then
+      var p_target_tbl = ""
+      ambil_post "target_kunci" ke p_target_tbl
+      var tbl_hapus = trim(bersih_sql(p_target_tbl))
+      if db_terpilih == "" then
+        pesan_error = "Pilih database terlebih dahulu sebelum menghapus tabel."
+      elseif tbl_hapus == "" then
+        pesan_error = "Nama tabel yang akan dihapus tidak valid."
+      else
+        db_jalan "USE `" + db_terpilih + "`"
+        var sql_dtbl = "DROP TABLE IF EXISTS `" + tbl_hapus + "`"
+        db_jalan sql_dtbl
+        info_sql_terakhir = sql_dtbl
+        if tabel_terpilih == tbl_hapus then
+          tabel_terpilih = ""
+        end if
+        edit_id_aktif = ""
+        halaman_aktif = 1
+        pesan_sukses = "Tabel `" + tbl_hapus + "` berhasil dihapus dari `" + db_terpilih + "`."
+      end if
+    end if
+
+    var item_db = ""
+    db_kueri "q_dbs" "SHOW DATABASES"
+    while db_baris("q_dbs") do
+      item_db = ""
+      db_ambil "q_dbs" "Database" ke item_db
+      if item_db != "" dan item_db != "information_schema" dan item_db != "performance_schema" dan item_db != "mysql" dan item_db != "sys" then
+        tambah(daftar_db, item_db)
+      end if
+    next
+
+    if db_terpilih != "" then
+      db_jalan "USE `" + db_terpilih + "`"
+      var item_tbl = ""
+      var tbl_valid = 0
+      db_kueri "q_tbls" "SHOW TABLES"
+      while db_baris("q_tbls") do
+        item_tbl = ""
+        db_ambil "q_tbls" "0" ke item_tbl
+        if item_tbl != "" then
+          tambah(daftar_tabel, item_tbl)
+          if item_tbl == tabel_terpilih then
+            tbl_valid = 1
+          end if
+        end if
+      next
+
+      if tbl_valid == 0 then
+        tabel_terpilih = ""
+      end if
+
+      if tabel_terpilih != "" then
+        var col_field = ""
+        var col_type = ""
+        var col_null = ""
+        var col_key = ""
+        var col_default = ""
+        var col_extra = ""
+        db_kueri "q_cols" "SHOW COLUMNS FROM `" + tabel_terpilih + "`"
+        while db_baris("q_cols") do
+          col_field = ""
+          col_type = ""
+          col_null = ""
+          col_key = ""
+          col_default = ""
+          col_extra = ""
+          db_ambil "q_cols" "Field" ke col_field
+          db_ambil "q_cols" "Type" ke col_type
+          db_ambil "q_cols" "Null" ke col_null
+          db_ambil "q_cols" "Key" ke col_key
+          db_ambil "q_cols" "Default" ke col_default
+          db_ambil "q_cols" "Extra" ke col_extra
+          col_field = trim(col_field)
+          if col_field != "" then
+            tambah(daftar_kolom, col_field)
+            tambah(daftar_kolom_tipe, trim(col_type))
+            tambah(daftar_kolom_null, trim(col_null))
+            tambah(daftar_kolom_key, trim(col_key))
+            tambah(daftar_kolom_default, trim(col_default))
+            tambah(daftar_kolom_extra, trim(col_extra))
+          end if
+        next
+
+        var kol_kunci = ""
+        if panjang(daftar_kolom) > 0 then
+          kol_kunci = trim(bersih_sql(daftar_kolom[0]))
+        end if
+
+        // Tambah Data Baru
+        if aksi == "tambah_data" dan panjang(daftar_kolom) > 0 then
+          var post_k1 = ""
+          var post_k2 = ""
+          var post_k3 = ""
+          var post_k4 = ""
+          var post_k5 = ""
+          var post_k6 = ""
+          ambil_post "isi_k1" ke post_k1
+          ambil_post "isi_k2" ke post_k2
+          ambil_post "isi_k3" ke post_k3
+          ambil_post "isi_k4" ke post_k4
+          ambil_post "isi_k5" ke post_k5
+          ambil_post "isi_k6" ke post_k6
+          post_k1 = trim(post_k1)
+          post_k2 = trim(post_k2)
+          post_k3 = trim(post_k3)
+          post_k4 = trim(post_k4)
+          post_k5 = trim(post_k5)
+          post_k6 = trim(post_k6)
+
+          var sql_cols = ""
+          var sql_ph = ""
+          var i_col = 0
+          var jumlah_diisi = 0
+          var ins_v1 = ""
+          var ins_v2 = ""
+          var ins_v3 = ""
+          var ins_v4 = ""
+          var ins_v5 = ""
+          var ins_v6 = ""
+
+          while i_col < panjang(daftar_kolom) do
+            var c_nama = trim(bersih_sql(daftar_kolom[i_col]))
+            var c_extra = daftar_kolom_extra[i_col]
+            var val_input = ""
+
+            if i_col == 0 then
+              val_input = post_k1
+            elseif i_col == 1 then
+              val_input = post_k2
+            elseif i_col == 2 then
+              val_input = post_k3
+            elseif i_col == 3 then
+              val_input = post_k4
+            elseif i_col == 4 then
+              val_input = post_k5
+            elseif i_col == 5 then
+              val_input = post_k6
+            end if
+
+            var is_auto = 0
+            if c_extra == "auto_increment" or c_extra == "AUTO_INCREMENT" then
+              is_auto = 1
+            end if
+
+            if c_nama != "" then
+              if is_auto == 1 dan val_input == "" then
+                // lewati
+              else
+                if jumlah_diisi > 0 then
+                  sql_cols = sql_cols + ", "
+                  sql_ph = sql_ph + ", "
+                end if
+                sql_cols = sql_cols + "`" + c_nama + "`"
+                sql_ph = sql_ph + "?"
+
+                if jumlah_diisi == 0 then
+                  ins_v1 = val_input
+                elseif jumlah_diisi == 1 then
+                  ins_v2 = val_input
+                elseif jumlah_diisi == 2 then
+                  ins_v3 = val_input
+                elseif jumlah_diisi == 3 then
+                  ins_v4 = val_input
+                elseif jumlah_diisi == 4 then
+                  ins_v5 = val_input
+                elseif jumlah_diisi == 5 then
+                  ins_v6 = val_input
+                end if
+                jumlah_diisi = jumlah_diisi + 1
+              end if
+            end if
+            i_col = i_col + 1
+          next
+
+          if jumlah_diisi == 0 then
+            pesan_error = "Isi minimal satu kolom data sebelum menyimpan."
+          else
+            var sql_insert = "INSERT INTO `" + tabel_terpilih + "` (" + sql_cols + ") VALUES (" + sql_ph + ")"
+            if jumlah_diisi == 1 then
+              db_jalan_param(sql_insert, ins_v1)
+              info_sql_terakhir = sql_insert + " | [" + ins_v1 + "]"
+            elseif jumlah_diisi == 2 then
+              db_jalan_param(sql_insert, ins_v1, ins_v2)
+              info_sql_terakhir = sql_insert + " | [" + ins_v1 + ", " + ins_v2 + "]"
+            elseif jumlah_diisi == 3 then
+              db_jalan_param(sql_insert, ins_v1, ins_v2, ins_v3)
+              info_sql_terakhir = sql_insert + " | [" + ins_v1 + ", " + ins_v2 + ", " + ins_v3 + "]"
+            elseif jumlah_diisi == 4 then
+              db_jalan_param(sql_insert, ins_v1, ins_v2, ins_v3, ins_v4)
+              info_sql_terakhir = sql_insert + " | [" + ins_v1 + ", " + ins_v2 + ", " + ins_v3 + ", " + ins_v4 + "]"
+            elseif jumlah_diisi == 5 then
+              db_jalan_param(sql_insert, ins_v1, ins_v2, ins_v3, ins_v4, ins_v5)
+              info_sql_terakhir = sql_insert + " | [" + ins_v1 + ", " + ins_v2 + ", " + ins_v3 + ", " + ins_v4 + ", " + ins_v5 + "]"
+            else
+              db_jalan_param(sql_insert, ins_v1, ins_v2, ins_v3, ins_v4, ins_v5, ins_v6)
+              info_sql_terakhir = sql_insert + " | [" + ins_v1 + ", " + ins_v2 + ", " + ins_v3 + ", " + ins_v4 + ", " + ins_v5 + ", " + ins_v6 + "]"
+            end if
+            tab_aktif = "jelajah"
+            pesan_sukses = "1 baris berhasil ditambahkan ke `" + tabel_terpilih + "`."
+          end if
+        end if
+
+        // Aktifkan Edit Inline
+        if aksi == "edit_inline" then
+          var p_target_edit = ""
+          ambil_post "target_kunci" ke p_target_edit
+          edit_id_aktif = trim(p_target_edit)
+          tab_aktif = "jelajah"
+        end if
+
+        // Batal Edit Inline
+        if aksi == "batal_edit" then
+          edit_id_aktif = ""
+          tab_aktif = "jelajah"
+        end if
+
+        // Simpan Edit Inline (UPDATE)
+        if aksi == "simpan_inline" dan kol_kunci != "" and panjang(daftar_kolom) > 0 then
+          var p_kunci_upd = ""
+          ambil_post "target_kunci" ke p_kunci_upd
+          p_kunci_upd = trim(p_kunci_upd)
+          if p_kunci_upd == "" then
+            p_kunci_upd = edit_id_aktif
+          end if
+
+          var in1 = ""
+          var in2 = ""
+          var in3 = ""
+          var in4 = ""
+          var in5 = ""
+          var in6 = ""
+          ambil_post "inline_col_1" ke in1
+          ambil_post "inline_col_2" ke in2
+          ambil_post "inline_col_3" ke in3
+          ambil_post "inline_col_4" ke in4
+          ambil_post "inline_col_5" ke in5
+          ambil_post "inline_col_6" ke in6
+          in1 = trim(in1)
+          in2 = trim(in2)
+          in3 = trim(in3)
+          in4 = trim(in4)
+          in5 = trim(in5)
+          in6 = trim(in6)
+
+          if p_kunci_upd == "" then
+            pesan_error = "Kunci baris untuk update tidak ditemukan."
+          else
+            var sql_set = ""
+            var u_idx = 0
+            var jml_set = 0
+            var up1 = ""
+            var up2 = ""
+            var up3 = ""
+            var up4 = ""
+            var up5 = ""
+            var up6 = ""
+
+            while u_idx < panjang(daftar_kolom) do
+              var u_kol = trim(bersih_sql(daftar_kolom[u_idx]))
+              var u_ext = daftar_kolom_extra[u_idx]
+              var u_val = ""
+
+              if u_idx == 0 then
+                u_val = in1
+              elseif u_idx == 1 then
+                u_val = in2
+              elseif u_idx == 2 then
+                u_val = in3
+              elseif u_idx == 3 then
+                u_val = in4
+              elseif u_idx == 4 then
+                u_val = in5
+              elseif u_idx == 5 then
+                u_val = in6
+              end if
+
+              var skip_u = 0
+              if u_idx == 0 and (u_ext == "auto_increment" or u_ext == "AUTO_INCREMENT") then
+                skip_u = 1
+              end if
+
+              if u_kol != "" and skip_u == 0 then
+                if jml_set > 0 then
+                  sql_set = sql_set + ", "
+                end if
+                sql_set = sql_set + "`" + u_kol + "` = ?"
+
+                if jml_set == 0 then
+                  up1 = u_val
+                elseif jml_set == 1 then
+                  up2 = u_val
+                elseif jml_set == 2 then
+                  up3 = u_val
+                elseif jml_set == 3 then
+                  up4 = u_val
+                elseif jml_set == 4 then
+                  up5 = u_val
+                elseif jml_set == 5 then
+                  up6 = u_val
+                end if
+                jml_set = jml_set + 1
+              end if
+              u_idx = u_idx + 1
+            next
+
+            if jml_set > 0 then
+              var sql_update = "UPDATE `" + tabel_terpilih + "` SET " + sql_set + " WHERE `" + kol_kunci + "` = ?"
+              if jml_set == 1 then
+                db_jalan_param(sql_update, up1, p_kunci_upd)
+                info_sql_terakhir = sql_update + " | [" + up1 + ", " + p_kunci_upd + "]"
+              elseif jml_set == 2 then
+                db_jalan_param(sql_update, up1, up2, p_kunci_upd)
+                info_sql_terakhir = sql_update + " | [" + up1 + ", " + up2 + ", " + p_kunci_upd + "]"
+              elseif jml_set == 3 then
+                db_jalan_param(sql_update, up1, up2, up3, p_kunci_upd)
+                info_sql_terakhir = sql_update + " | [" + up1 + ", " + up2 + ", " + up3 + ", " + p_kunci_upd + "]"
+              elseif jml_set == 4 then
+                db_jalan_param(sql_update, up1, up2, up3, up4, p_kunci_upd)
+                info_sql_terakhir = sql_update + " | [" + up1 + ", " + up2 + ", " + up3 + ", " + up4 + ", " + p_kunci_upd + "]"
+              elseif jml_set == 5 then
+                db_jalan_param(sql_update, up1, up2, up3, up4, up5, p_kunci_upd)
+                info_sql_terakhir = sql_update + " | [" + up1 + ", " + up2 + ", " + up3 + ", " + up4 + ", " + up5 + ", " + p_kunci_upd + "]"
+              else
+                db_jalan_param(sql_update, up1, up2, up3, up4, up5, up6, p_kunci_upd)
+                info_sql_terakhir = sql_update + " | [" + up1 + ", " + up2 + ", " + up3 + ", " + up4 + ", " + up5 + ", " + up6 + ", " + p_kunci_upd + "]"
+              end if
+              edit_id_aktif = ""
+              tab_aktif = "jelajah"
+              pesan_sukses = "Baris `" + p_kunci_upd + "` berhasil diperbarui."
+            end if
+          end if
+        end if
+
+        // Hapus Baris Data
+        if aksi == "hapus_data" dan kol_kunci != "" then
+          var p_kunci_hapus = ""
+          ambil_post "target_kunci" ke p_kunci_hapus
+          p_kunci_hapus = trim(p_kunci_hapus)
+          if p_kunci_hapus != "" then
+            var sql_delete = "DELETE FROM `" + tabel_terpilih + "` WHERE `" + kol_kunci + "` = ?"
+            info_sql_terakhir = sql_delete + " | [\"" + p_kunci_hapus + "\"]"
+            db_jalan_param(sql_delete, p_kunci_hapus)
+            if edit_id_aktif == p_kunci_hapus then
+              edit_id_aktif = ""
+            end if
+            tab_aktif = "jelajah"
+            pesan_sukses = "Baris `" + p_kunci_hapus + "` berhasil dihapus."
+          end if
+        end if
+
+        // Pencarian & Paging Dinamis (sesuai ukuran_halaman)
+        if panjang(daftar_kolom) > 0 then
+          if ukuran_halaman < 1 then
+            ukuran_halaman = 1
+          end if
+
+          var where_sql = ""
+          var jml_kol_cari = panjang(daftar_kolom)
+          if jml_kol_cari > 6 then
+            jml_kol_cari = 6
+          end if
+          var cari_aman = bersih_sql(kata_cari)
+
+          if cari_aman != "" then
+            var c_w = 0
+            while c_w < jml_kol_cari do
+              var nama_kw = trim(bersih_sql(daftar_kolom[c_w]))
+              if nama_kw != "" then
+                if where_sql != "" then
+                  where_sql = where_sql + " OR "
+                end if
+                where_sql = where_sql + "CAST(`" + nama_kw + "` AS CHAR) LIKE '%" + cari_aman + "%'"
+              end if
+              c_w = c_w + 1
+            next
+          end if
+
+          var sql_count = "SELECT COUNT(*) AS jml FROM `" + tabel_terpilih + "`"
+          if where_sql != "" then
+            sql_count = sql_count + " WHERE " + where_sql
+          end if
+
+          var jml_str = "0"
+          db_kueri "q_cnt" sql_count
+          if db_baris("q_cnt") then
+            db_ambil "q_cnt" "jml" ke jml_str
+            if trim(jml_str) == "" then
+              db_ambil "q_cnt" "0" ke jml_str
+            end if
+          end if
+
+          total_baris_data = ke_int(trim(jml_str))
+          if total_baris_data < 0 then
+            total_baris_data = 0
+          end if
+
+          total_halaman = 1
+          if total_baris_data > ukuran_halaman then
+            var sisa_hal = total_baris_data - ukuran_halaman
+            while sisa_hal > 0 do
+              total_halaman = total_halaman + 1
+              sisa_hal = sisa_hal - ukuran_halaman
+            next
+          end if
+
+          if halaman_aktif > total_halaman then
+            halaman_aktif = total_halaman
+          end if
+          if halaman_aktif < 1 then
+            halaman_aktif = 1
+          end if
+
+          var langkah_hal = halaman_aktif - 1
+          var offset_data = langkah_hal * ukuran_halaman
+          var sql_select = "SELECT * FROM `" + tabel_terpilih + "`"
+          if where_sql != "" then
+            sql_select = sql_select + " WHERE " + where_sql
+          end if
+          sql_select = sql_select + " LIMIT " + ke_string(ukuran_halaman) + " OFFSET " + ke_string(offset_data)
+
+          info_sql_terakhir = sql_select
+
+          db_kueri "q_rows" sql_select
+          while db_baris("q_rows") do
+            var k_idx = 0
+            var sel_val = ""
+            while k_idx < panjang(daftar_kolom) do
+              sel_val = ""
+              db_ambil "q_rows" ke_string(k_idx) ke sel_val
+              if trim(sel_val) == "" then
+                db_ambil "q_rows" daftar_kolom[k_idx] ke sel_val
+              end if
+              tambah(daftar_data, sel_val)
+              k_idx = k_idx + 1
+            next
+          next
+        end if
+      end if
+    end if
+
+    db_tutup
+  else
+    pesan_error = "Gagal terhubung ke " + db_user + "@" + db_host + ":" + db_port_str
+  end if
+end if
+@]
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>phpMyAdmin Style — Agamtama MySQL</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { background: #f4f6f9; font-size: 0.875rem; }
+    .pma-topbar { background: #23282d; color: #fff; border-bottom: 3px solid #e87722; }
+    .pma-sidebar { width: 285px; min-height: calc(100vh - 46px); background: #fff; border-right: 1px solid #dee2e6; }
+    .pma-main { flex: 1; min-width: 0; }
+    .pma-tree-row { display: flex; align-items: center; justify-content: space-between; padding: 3px 8px; border-radius: 4px; gap: 4px; }
+    .pma-tree-row:hover { background: #eef3f8; }
+    .pma-tree-row.active { background: #e87722; color: #fff; font-weight: 600; }
+    .pma-tree-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+    .pma-drop-btn { border: none; background: transparent; color: #dc3545; font-size: 0.75rem; line-height: 1; padding: 2px 5px; border-radius: 3px; cursor: pointer; }
+    .pma-tree-row.active .pma-drop-btn { color: #fff; }
+    .pma-drop-btn:hover { background: rgba(220, 53, 69, 0.15); }
+    .pma-nav-tabs .nav-link { color: #495057; border: 1px solid transparent; }
+    .pma-nav-tabs .nav-link.active { color: #e87722; background: #fff; border-color: #dee2e6 #dee2e6 #fff; font-weight: 600; }
+    .pma-sql-box { background: #1e242b; color: #d8dee9; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.8rem; }
+    @media (max-width: 768px) {
+      .pma-layout { flex-direction: column; }
+      .pma-sidebar { width: 100%; min-height: auto; border-right: none; border-bottom: 1px solid #dee2e6; }
+    }
+  </style>
+</head>
+<body>
+<form id="formUtama" method="POST" action="" autocomplete="off">
+  <input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">
+  <input type="hidden" id="inputAksiUtama" name="aksi" value="">
+  <input type="hidden" id="inputTargetKunci" name="target_kunci" value="[@= edit_id_aktif @]">
+  <input type="hidden" name="edit_id_aktif" value="[@= edit_id_aktif @]">
+  <input type="hidden" id="inputDbTerpilih" name="db_terpilih" value="[@= db_terpilih @]">
+  <input type="hidden" id="inputTabelTerpilih" name="tabel_terpilih" value="[@= tabel_terpilih @]">
+  <input type="hidden" id="inputTabAktif" name="tab_aktif" value="[@= tab_aktif @]">
+  <input type="hidden" id="inputHalamanAktif" name="halaman_aktif" value="[@= ke_string(halaman_aktif) @]">
+
+  <!-- Topbar ala phpMyAdmin -->
+  <div class="pma-topbar px-3 py-2 d-flex justify-content-between align-items-center">
+    <div class="d-flex align-items-center gap-2 fw-bold">
+      <span style="color:#e87722;">Agam</span><span>MyAdmin</span>
+      <span class="badge bg-secondary fw-normal">MySQL</span>
+    </div>
+    <div class="small">
+      Server: <code>[@= db_user @]@[= db_host @]:[@= db_port_str @]</code>
+      [@agam if status_konek == 1 then @]
+        <span class="badge bg-success ms-1">Online</span>
+      [@agam end if @]
+    </div>
+  </div>
+
+  <div class="d-flex pma-layout">
+    <!-- Sidebar Kiri: Koneksi + Tree Database & Tabel -->
+    <aside class="pma-sidebar p-3">
+      <div class="fw-semibold small text-uppercase text-muted mb-2">Koneksi Server</div>
+      <div class="row g-1 mb-2">
+        <div class="col-8">
+          <input type="text" name="host" value="[@= db_host @]" class="form-control form-control-sm" placeholder="Host" required>
+        </div>
+        <div class="col-4">
+          <input type="text" name="port" value="[@= db_port_str @]" class="form-control form-control-sm" placeholder="Port" required>
+        </div>
+        <div class="col-6">
+          <input type="text" name="user" value="[@= db_user @]" class="form-control form-control-sm" placeholder="User" required>
+        </div>
+        <div class="col-6">
+          <input type="password" name="pass" value="[@= db_pass @]" class="form-control form-control-sm" placeholder="Password">
+        </div>
+      </div>
+      <button type="submit" name="aksi" value="muat_db" class="btn btn-sm w-100 fw-semibold mb-3" style="background:#e87722;color:#fff;">
+        Muat Database
+      </button>
+
+      <!-- Buat Database Baru -->
+      <div class="fw-semibold small text-uppercase text-muted mb-1">Database Baru</div>
+      <div class="input-group input-group-sm mb-3">
+        <input type="text" name="nama_db_baru" value="" class="form-control" placeholder="nama_db" pattern="[a-zA-Z0-9_]+">
+        <button type="submit" name="aksi" value="buat_db" class="btn btn-outline-success fw-semibold">Buat</button>
+      </div>
+
+      <!-- Daftar Database & Tabel -->
+      <div class="fw-semibold small text-uppercase text-muted mb-1">Daftar Database</div>
+      [@agam if panjang(daftar_db) > 0 then @]
+        <div class="mb-2">
+          [@agam
+          var idx_d = 0
+          while idx_d < panjang(daftar_db) do
+            var d_nama = daftar_db[idx_d]
+            var d_aktif = 0
+            if db_terpilih == d_nama then
+              d_aktif = 1
+            end if
+          @]
+            <div class="pma-tree-row [@agam if d_aktif == 1 then @]active[@agam end if @]">
+              <span class="pma-tree-label btn-pilih-db" data-db="[@= d_nama @]" title="Pilih database [@= d_nama @]">
+                [@= d_nama @]
+              </span>
+              <button type="button" class="pma-drop-btn btn-aksi-baris" data-aksi="hapus_db" data-kunci="[@= d_nama @]" title="Hapus database [@= d_nama @]">
+                &times;
+              </button>
+            </div>
+            [@agam if d_aktif == 1 dan panjang(daftar_tabel) > 0 then @]
+              <div class="ps-3 mt-1 mb-2 border-start">
+                [@agam
+                var idx_t = 0
+                while idx_t < panjang(daftar_tabel) do
+                  var t_nama = daftar_tabel[idx_t]
+                  var t_aktif = 0
+                  if tabel_terpilih == t_nama then
+                    t_aktif = 1
+                  end if
+                @]
+                  <div class="pma-tree-row small [@agam if t_aktif == 1 then @]active[@agam end if @]">
+                    <span class="pma-tree-label btn-pilih-tabel" data-db="[@= d_nama @]" data-tabel="[@= t_nama @]" title="Buka tabel [@= t_nama @]">
+                      &#8627; [@= t_nama @]
+                    </span>
+                    <button type="button" class="pma-drop-btn btn-aksi-baris" data-aksi="hapus_tabel" data-kunci="[@= t_nama @]" title="Hapus tabel [@= t_nama @]">
+                      &times;
+                    </button>
+                  </div>
+                [@agam
+                  idx_t = idx_t + 1
+                next
+                @]
+              </div>
+            [@agam end if @]
+          [@agam
+            idx_d = idx_d + 1
+          next
+          @]
+        </div>
+      [@agam else @]
+        <div class="small text-muted fst-italic">Klik "Muat Database" untuk memuat daftar.</div>
+      [@agam end if @]
+    </aside>
+
+    <!-- Panel Utama Kanan -->
+    <main class="pma-main p-3">
+      <!-- Breadcrumb -->
+      <nav aria-label="breadcrumb" class="bg-white border rounded px-3 py-2 mb-3">
+        <ol class="breadcrumb mb-0 small">
+          <li class="breadcrumb-item">
+            <a href="#" class="text-decoration-none btn-pilih-db" data-db="">Server ([@= db_host @]:[@= db_port_str @])</a>
+          </li>
+          [@agam if db_terpilih != "" then @]
+            <li class="breadcrumb-item">
+              <a href="#" class="text-decoration-none btn-pilih-db" data-db="[@= db_terpilih @]">[@= db_terpilih @]</a>
+            </li>
+          [@agam end if @]
+          [@agam if tabel_terpilih != "" then @]
+            <li class="breadcrumb-item active fw-semibold">[@= tabel_terpilih @]</li>
+          [@agam end if @]
+        </ol>
+      </nav>
+
+      <!-- Tab Navigasi ala phpMyAdmin -->
+      <ul class="nav nav-tabs pma-nav-tabs mb-3">
+        <li class="nav-item">
+          <button type="button" class="nav-link [@agam if tab_aktif == "jelajah" then @]active[@agam end if @] btn-ganti-tab" data-tab="jelajah">
+            Jelajah &amp; Data
+          </button>
+        </li>
+        <li class="nav-item">
+          <button type="button" class="nav-link [@agam if tab_aktif == "struktur" then @]active[@agam end if @] btn-ganti-tab" data-tab="struktur">
+            Struktur
+          </button>
+        </li>
+        <li class="nav-item">
+          <button type="button" class="nav-link [@agam if tab_aktif == "buat_tabel" then @]active[@agam end if @] btn-ganti-tab" data-tab="buat_tabel">
+            + Buat Tabel Baru
+          </button>
+        </li>
+        [@agam if db_terpilih != "" then @]
+          <li class="nav-item">
+            <button type="button" class="nav-link [@agam if tab_aktif == "daftar_tabel" then @]active[@agam end if @] btn-ganti-tab" data-tab="daftar_tabel">
+              Tabel di DB ([@= ke_string(panjang(daftar_tabel)) @])
+            </button>
+          </li>
+        [@agam end if @]
+      </ul>
+
+      [@agam if pesan_sukses != "" then @]
+        <div class="alert alert-success py-2 small">[@= pesan_sukses @]</div>
+      [@agam end if @]
+      [@agam if pesan_error != "" then @]
+        <div class="alert alert-danger py-2 small">[@= pesan_error @]</div>
+      [@agam end if @]
+      [@agam if info_sql_terakhir != "" then @]
+        <div class="pma-sql-box rounded p-2 mb-3">
+          SQL: <span>[@= info_sql_terakhir @]</span>
+        </div>
+      [@agam end if @]
+
+      <!-- TAB 1: JELAJAH & TAMBAH/EDIT/HAPUS DATA -->
+      [@agam if tab_aktif == "jelajah" then @]
+        <div class="card border-0 shadow-sm mb-3">
+          <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+            <span>
+              [@agam if tabel_terpilih != "" then @]
+                Isi Tabel: <code>[@= db_terpilih @].[@= tabel_terpilih @]</code>
+              [@agam elseif db_terpilih != "" then @]
+                Database: <code>[@= db_terpilih @]</code> (Pilih tabel di sidebar atau buat tabel baru)
+              [@agam else @]
+                Selamat Datang di AgamMyAdmin
+              [@agam end if @]
+            </span>
+            [@agam if tabel_terpilih != "" then @]
+              <div class="d-flex gap-1">
+                [@agam if panjang(daftar_kolom) > 0 and panjang(daftar_data) > 0 then @]
+                  <button type="button" class="btn btn-outline-success btn-sm py-0 px-2" onclick="exportTabelCSV()">
+                    Export CSV
+                  </button>
+                [@agam end if @]
+                <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 btn-aksi-baris" data-aksi="hapus_tabel" data-kunci="[@= tabel_terpilih @]">
+                  Hapus Tabel
+                </button>
+              </div>
+            [@agam end if @]
+          </div>
+          <div class="card-body">
+            [@agam if tabel_terpilih != "" dan panjang(daftar_kolom) > 0 then @]
+              <!-- Form Tambah Data -->
+              <div class="bg-light border rounded p-3 mb-3">
+                <div class="fw-semibold small text-uppercase text-secondary mb-2">Tambah Baris Baru</div>
+                <div class="row g-2 mb-2">
+                  [@agam if panjang(daftar_kolom) >= 1 then @]
+                    <div class="col-md-4">
+                      <label class="form-label small fw-semibold mb-1">[@= daftar_kolom[0] @]</label>
+                      <input type="text" name="isi_k1" value="" class="form-control form-control-sm" placeholder="auto jika kosong">
+                    </div>
+                  [@agam end if @]
+                  [@agam if panjang(daftar_kolom) >= 2 then @]
+                    <div class="col-md-4">
+                      <label class="form-label small fw-semibold mb-1">[@= daftar_kolom[1] @]</label>
+                      <input type="text" name="isi_k2" value="" class="form-control form-control-sm" placeholder="Masukkan [@= daftar_kolom[1] @]">
+                    </div>
+                  [@agam end if @]
+                  [@agam if panjang(daftar_kolom) >= 3 then @]
+                    <div class="col-md-4">
+                      <label class="form-label small fw-semibold mb-1">[@= daftar_kolom[2] @]</label>
+                      <input type="text" name="isi_k3" value="" class="form-control form-control-sm" placeholder="Masukkan [@= daftar_kolom[2] @]">
+                    </div>
+                  [@agam end if @]
+                  [@agam if panjang(daftar_kolom) >= 4 then @]
+                    <div class="col-md-4">
+                      <label class="form-label small fw-semibold mb-1">[@= daftar_kolom[3] @]</label>
+                      <input type="text" name="isi_k4" value="" class="form-control form-control-sm" placeholder="Masukkan [@= daftar_kolom[3] @]">
+                    </div>
+                  [@agam end if @]
+                  [@agam if panjang(daftar_kolom) >= 5 then @]
+                    <div class="col-md-4">
+                      <label class="form-label small fw-semibold mb-1">[@= daftar_kolom[4] @]</label>
+                      <input type="text" name="isi_k5" value="" class="form-control form-control-sm" placeholder="Masukkan [@= daftar_kolom[4] @]">
+                    </div>
+                  [@agam end if @]
+                  [@agam if panjang(daftar_kolom) >= 6 then @]
+                    <div class="col-md-4">
+                      <label class="form-label small fw-semibold mb-1">[@= daftar_kolom[5] @]</label>
+                      <input type="text" name="isi_k6" value="" class="form-control form-control-sm" placeholder="Masukkan [@= daftar_kolom[5] @]">
+                    </div>
+                  [@agam end if @]
+                </div>
+                <button type="submit" name="aksi" value="tambah_data" class="btn btn-sm btn-success fw-semibold px-3">
+                  Kirim (INSERT)
+                </button>
+              </div>
+
+              <!-- Bar Pencarian & Info Paging -->
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="d-flex align-items-center gap-1" style="max-width: 420px; width: 100%;">
+                  <input type="text" id="inputKataCari" name="kata_cari" value="[@= kata_cari @]" class="form-control form-control-sm" placeholder="Cari data di semua kolom...">
+                  <button type="button" class="btn btn-sm btn-primary fw-semibold px-3 btn-aksi-baris" data-aksi="cari_data" data-kunci="">Cari</button>
+                  [@agam if kata_cari != "" then @]
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-aksi-baris" data-aksi="reset_cari" data-kunci="">Reset</button>
+                  [@agam end if @]
+                </div>
+                <div class="small text-muted">
+                  Total: <strong>[@= ke_string(total_baris_data) @]</strong> baris | Halaman <strong>[@= ke_string(halaman_aktif) @]</strong> / <strong>[@= ke_string(total_halaman) @]</strong> ([@= ke_string(ukuran_halaman) @] baris/hal)
+                </div>
+              </div>
+
+              <!-- Grid Data ala phpMyAdmin -->
+              [@agam if panjang(daftar_data) > 0 then @]
+                <div class="table-responsive">
+                  <table id="tabelDataExport" class="table table-sm table-bordered table-hover table-striped mb-0 align-middle">
+                    <thead class="table-light">
+                      <tr>
+                        <th style="width: 135px;">Tindakan</th>
+                        [@agam
+                        var h_idx = 0
+                        while h_idx < panjang(daftar_kolom) do
+                        @]
+                          <th>[@= daftar_kolom[h_idx] @]</th>
+                        [@agam
+                          h_idx = h_idx + 1
+                        next
+                        @]
+                      </tr>
+                    </thead>
+                    <tbody>
+                      [@agam
+                      var jml_kol = panjang(daftar_kolom)
+                      var d_idx = 0
+                      while d_idx < panjang(daftar_data) do
+                        var id_baris = daftar_data[d_idx]
+                        var sedang_edit = 0
+                        if edit_id_aktif != "" dan edit_id_aktif == id_baris then
+                          sedang_edit = 1
+                        end if
+                      @]
+                        <tr [@agam if sedang_edit == 1 then @]class="table-warning"[@agam end if @]>
+                          <td>
+                            [@agam if sedang_edit == 1 then @]
+                              <button type="button" class="btn btn-success px-2 py-0 btn-sm fw-semibold btn-aksi-baris" data-aksi="simpan_inline" data-kunci="[@= id_baris @]">Simpan</button>
+                              <button type="button" class="btn btn-secondary px-2 py-0 btn-sm btn-aksi-baris" data-aksi="batal_edit" data-kunci="">Batal</button>
+                            [@agam else @]
+                              <button type="button" class="btn btn-outline-primary px-2 py-0 btn-sm btn-aksi-baris" data-aksi="edit_inline" data-kunci="[@= id_baris @]">Edit</button>
+                              <button type="button" class="btn btn-outline-danger px-2 py-0 btn-sm btn-aksi-baris" data-aksi="hapus_data" data-kunci="[@= id_baris @]">Hapus</button>
+                            [@agam end if @]
+                          </td>
+                          [@agam
+                          var c_step = 0
+                          while c_step < jml_kol do
+                            var cell_v = ""
+                            if d_idx + c_step < panjang(daftar_data) then
+                              cell_v = daftar_data[d_idx + c_step]
+                            end if
+                          @]
+                            <td>
+                              [@agam if sedang_edit == 1 then @]
+                                [@agam if c_step == 0 then @]
+                                  <span class="fw-semibold">[@= cell_v @]</span>
+                                  <input type="hidden" name="inline_col_1" value="[@= cell_v @]">
+                                [@agam elseif c_step == 1 then @]
+                                  <input type="text" name="inline_col_2" value="[@= cell_v @]" class="form-control form-control-sm">
+                                [@agam elseif c_step == 2 then @]
+                                  <input type="text" name="inline_col_3" value="[@= cell_v @]" class="form-control form-control-sm">
+                                [@agam elseif c_step == 3 then @]
+                                  <input type="text" name="inline_col_4" value="[@= cell_v @]" class="form-control form-control-sm">
+                                [@agam elseif c_step == 4 then @]
+                                  <input type="text" name="inline_col_5" value="[@= cell_v @]" class="form-control form-control-sm">
+                                [@agam else @]
+                                  <input type="text" name="inline_col_6" value="[@= cell_v @]" class="form-control form-control-sm">
+                                [@agam end if @]
+                              [@agam else @]
+                                [@= cell_v @]
+                              [@agam end if @]
+                            </td>
+                          [@agam
+                            c_step = c_step + 1
+                          next
+                          @]
+                        </tr>
+                      [@agam
+                        d_idx = d_idx + jml_kol
+                      next
+                      @]
+                    </tbody>
+                  </table>
+                </div>
+
+                <!-- Navigasi Paging -->
+                <div class="d-flex flex-wrap justify-content-between align-items-center mt-3 gap-2">
+                  <div class="small text-muted">
+                    Menampilkan maksimal [@= ke_string(ukuran_halaman) @] baris per halaman
+                  </div>
+                  <div class="btn-group btn-group-sm" role="group" aria-label="Paging">
+                    [@agam
+                    var hal_prev = halaman_aktif - 1
+                    if hal_prev < 1 then
+                      hal_prev = 1
+                    end if
+                    var hal_next = halaman_aktif + 1
+                    if hal_next > total_halaman then
+                      hal_next = total_halaman
+                    end if
+                    @]
+                    <button type="button" class="btn btn-outline-secondary" onclick="pindahHalaman([@= ke_string(hal_prev) @])" [@agam if halaman_aktif <= 1 then @]disabled[@agam end if @]>&laquo; Prev</button>
+                    [@agam
+                    var p_num = 1
+                    while p_num <= total_halaman do
+                      var cls_hal = "btn-outline-primary"
+                      if p_num == halaman_aktif then
+                        cls_hal = "btn-primary active"
+                      end if
+                    @]
+                      <button type="button" class="btn [@= cls_hal @]" onclick="pindahHalaman([@= ke_string(p_num) @])">[@= ke_string(p_num) @]</button>
+                    [@agam
+                      p_num = p_num + 1
+                    next
+                    @]
+                    <button type="button" class="btn btn-outline-secondary" onclick="pindahHalaman([@= ke_string(hal_next) @])" [@agam if halaman_aktif >= total_halaman then @]disabled[@agam end if @]>Next &raquo;</button>
+                  </div>
+                </div>
+              [@agam else @]
+                <div class="text-muted fst-italic">
+                  [@agam if kata_cari != "" then @]
+                    Tidak ada data yang cocok dengan kata kunci "<strong>[@= kata_cari @]</strong>".
+                  [@agam else @]
+                    MySQL mengembalikan himpunan kosong (0 baris).
+                  [@agam end if @]
+                </div>
+              [@agam end if @]
+            [@agam else @]
+              <div class="text-muted">Hubungkan ke server MySQL, pilih database &amp; tabel di sebelah kiri, atau buka tab <strong>+ Buat Tabel Baru</strong>.</div>
+            [@agam end if @]
+          </div>
+        </div>
+      [@agam end if @]
+
+      <!-- TAB 2: STRUKTUR TABEL -->
+      [@agam if tab_aktif == "struktur" then @]
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white fw-semibold">
+            Struktur Kolom [@agam if tabel_terpilih != "" then @]<code>[@= db_terpilih @].[@= tabel_terpilih @]</code>[@agam end if @]
+          </div>
+          <div class="card-body">
+            [@agam if tabel_terpilih != "" dan panjang(daftar_kolom) > 0 then @]
+              <div class="table-responsive">
+                <table class="table table-sm table-bordered table-striped mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>#</th>
+                      <th>Nama</th>
+                      <th>Tipe</th>
+                      <th>Null</th>
+                      <th>Key</th>
+                      <th>Default</th>
+                      <th>Ekstra</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    [@agam
+                    var s_idx = 0
+                    while s_idx < panjang(daftar_kolom) do
+                    @]
+                      <tr>
+                        <td>[@= ke_string(s_idx + 1) @]</td>
+                        <td class="fw-semibold">[@= daftar_kolom[s_idx] @]</td>
+                        <td><code>[@= daftar_kolom_tipe[s_idx] @]</code></td>
+                        <td>[@= daftar_kolom_null[s_idx] @]</td>
+                        <td>[@= daftar_kolom_key[s_idx] @]</td>
+                        <td>[@= daftar_kolom_default[s_idx] @]</td>
+                        <td>[@= daftar_kolom_extra[s_idx] @]</td>
+                      </tr>
+                    [@agam
+                      s_idx = s_idx + 1
+                    next
+                    @]
+                  </tbody>
+                </table>
+              </div>
+            [@agam else @]
+              <div class="text-muted">Pilih tabel terlebih dahulu untuk melihat struktur kolom.</div>
+            [@agam end if @]
+          </div>
+        </div>
+      [@agam end if @]
+
+      <!-- TAB 3: BUAT TABEL BARU -->
+      [@agam if tab_aktif == "buat_tabel" then @]
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white fw-semibold">
+            Buat Tabel Baru [@agam if db_terpilih != "" then @]di Database <code>[@= db_terpilih @]</code>[@agam end if @]
+          </div>
+          <div class="card-body">
+            <div class="mb-3" style="max-width: 340px;">
+              <label class="form-label small fw-semibold">Nama Tabel</label>
+              <input type="text" name="nama_tabel" value="" class="form-control form-control-sm" placeholder="contoh: produk" pattern="[a-zA-Z0-9_]+">
+            </div>
+
+            <div class="row g-2 mb-2">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Kolom 1</label>
+                <input type="text" name="k1_nama" value="id" class="form-control form-control-sm">
+              </div>
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold">Tipe Data</label>
+                <select name="k1_tipe" class="form-select form-select-sm">
+                  <option value="INT AUTO_INCREMENT PRIMARY KEY">INT AUTO_INCREMENT PRIMARY KEY</option>
+                  <option value="VARCHAR(255)">VARCHAR(255)</option>
+                  <option value="INT">INT</option>
+                  <option value="TEXT">TEXT</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row g-2 mb-2">
+              <div class="col-md-6">
+                <input type="text" name="k2_nama" value="" class="form-control form-control-sm" placeholder="Kolom 2 (opsional)">
+              </div>
+              <div class="col-md-6">
+                <select name="k2_tipe" class="form-select form-select-sm">
+                  <option value="VARCHAR(255)">VARCHAR(255)</option>
+                  <option value="TEXT">TEXT</option>
+                  <option value="INT">INT</option>
+                  <option value="DECIMAL(15,2)">DECIMAL(15,2)</option>
+                  <option value="DATETIME">DATETIME</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row g-2 mb-2">
+              <div class="col-md-6">
+                <input type="text" name="k3_nama" value="" class="form-control form-control-sm" placeholder="Kolom 3 (opsional)">
+              </div>
+              <div class="col-md-6">
+                <select name="k3_tipe" class="form-select form-select-sm">
+                  <option value="VARCHAR(255)">VARCHAR(255)</option>
+                  <option value="TEXT">TEXT</option>
+                  <option value="INT">INT</option>
+                  <option value="DECIMAL(15,2)">DECIMAL(15,2)</option>
+                  <option value="DATETIME">DATETIME</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row g-2 mb-3">
+              <div class="col-md-6">
+                <input type="text" name="k4_nama" value="" class="form-control form-control-sm" placeholder="Kolom 4 (opsional)">
+              </div>
+              <div class="col-md-6">
+                <select name="k4_tipe" class="form-select form-select-sm">
+                  <option value="INT">INT</option>
+                  <option value="DECIMAL(15,2)">DECIMAL(15,2)</option>
+                  <option value="VARCHAR(255)">VARCHAR(255)</option>
+                  <option value="TEXT">TEXT</option>
+                  <option value="DATETIME">DATETIME</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" name="aksi" value="buat_tabel" class="btn btn-sm btn-primary fw-semibold px-4">
+              Simpan Tabel
+            </button>
+          </div>
+        </div>
+      [@agam end if @]
+
+      <!-- TAB 4: DAFTAR TABEL DI DATABASE TERPILIH -->
+      [@agam if tab_aktif == "daftar_tabel" dan db_terpilih != "" then @]
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
+            <span>Tabel dalam Database <code>[@= db_terpilih @]</code></span>
+            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 btn-aksi-baris" data-aksi="hapus_db" data-kunci="[@= db_terpilih @]">
+              Hapus Database [@= db_terpilih @]
+            </button>
+          </div>
+          <div class="card-body">
+            [@agam if panjang(daftar_tabel) > 0 then @]
+              <div class="table-responsive">
+                <table class="table table-sm table-bordered table-striped mb-0 align-middle">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Nama Tabel</th>
+                      <th style="width: 170px;">Tindakan</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    [@agam
+                    var dt_idx = 0
+                    while dt_idx < panjang(daftar_tabel) do
+                      var tbl_row = daftar_tabel[dt_idx]
+                    @]
+                      <tr>
+                        <td class="fw-semibold"><code>[@= tbl_row @]</code></td>
+                        <td>
+                          <button type="button" class="btn btn-outline-primary px-2 py-0 btn-sm btn-pilih-tabel" data-db="[@= db_terpilih @]" data-tabel="[@= tbl_row @]">Buka</button>
+                          <button type="button" class="btn btn-outline-danger px-2 py-0 btn-sm btn-aksi-baris" data-aksi="hapus_tabel" data-kunci="[@= tbl_row @]">Hapus Tabel</button>
+                        </td>
+                      </tr>
+                    [@agam
+                      dt_idx = dt_idx + 1
+                    next
+                    @]
+                  </tbody>
+                </table>
+              </div>
+            [@agam else @]
+              <div class="text-muted fst-italic">Belum ada tabel di dalam database ini.</div>
+            [@agam end if @]
+          </div>
+        </div>
+      [@agam end if @]
+    </main>
+  </div>
+</form>
+
+<script>
+  function escapeCSV(val) {
+    var s = String(val === undefined || val === null ? "" : val);
+    s = s.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    if (/[",\n]/.test(s)) {
+      return '"' + s.replace(/"/g, '""') + '"';
+    }
+    return s;
+  }
+
+  function exportTabelCSV() {
+    var tabel = document.getElementById("tabelDataExport");
+    if (!tabel) return;
+
+    var lines = [];
+    var ths = tabel.querySelectorAll("thead th");
+    var headers = [];
+    for (var i = 1; i < ths.length; i++) {
+      headers.push(escapeCSV(ths[i].textContent.trim()));
+    }
+    if (headers.length === 0) return;
+    lines.push(headers.join(","));
+
+    var trs = tabel.querySelectorAll("tbody tr");
+    trs.forEach(function(tr) {
+      var tds = tr.querySelectorAll("td");
+      if (tds.length <= 1) return;
+      var rowVals = [];
+      for (var j = 1; j < tds.length; j++) {
+        var inp = tds[j].querySelector("input[type='text'], input[type='hidden']");
+        var val = inp ? inp.value : tds[j].textContent;
+        rowVals.push(escapeCSV(val.trim()));
+      }
+      lines.push(rowVals.join(","));
+    });
+
+    var csvContent = "\uFEFF" + lines.join("\n");
+    var blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    var url = URL.createObjectURL(blob);
+    var inpTblEl = document.getElementById("inputTabelTerpilih");
+    var namaFile = (inpTblEl && inpTblEl.value ? inpTblEl.value : "tabel") + ".csv";
+
+    var a = document.createElement("a");
+    a.href = url;
+    a.download = namaFile;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function pindahHalaman(hal) {
+    var form = document.getElementById("formUtama");
+    var inpHal = document.getElementById("inputHalamanAktif");
+    var inpAksi = document.getElementById("inputAksiUtama");
+    var inpTab = document.getElementById("inputTabAktif");
+    if (!form || !inpHal || !inpAksi) return;
+    var n = parseInt(hal, 10);
+    if (isNaN(n) || n < 1) n = 1;
+    inpHal.value = String(n);
+    inpAksi.value = "ganti_halaman";
+    if (inpTab) inpTab.value = "jelajah";
+    form.submit();
+  }
+
+  (function() {
+    var form = document.getElementById("formUtama");
+    var inpAksi = document.getElementById("inputAksiUtama");
+    var inpKunci = document.getElementById("inputTargetKunci");
+    var inpDb = document.getElementById("inputDbTerpilih");
+    var inpTbl = document.getElementById("inputTabelTerpilih");
+    var inpTab = document.getElementById("inputTabAktif");
+    var inpHal = document.getElementById("inputHalamanAktif");
+    var inpCari = document.getElementById("inputKataCari");
+    if (!form) return;
+
+    function submitForm() {
+      form.submit();
+    }
+
+    if (inpCari) {
+      inpCari.addEventListener("keydown", function(e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          if (inpAksi) inpAksi.value = "cari_data";
+          if (inpHal) inpHal.value = "1";
+          submitForm();
+        }
+      });
+    }
+
+    form.addEventListener("click", function(e) {
+      var btnAksi = e.target.closest(".btn-aksi-baris");
+      if (btnAksi) {
+        var namaAksi = btnAksi.getAttribute("data-aksi") || "";
+        var kunciBaris = btnAksi.getAttribute("data-kunci") || "";
+        if (namaAksi === "hapus_data") {
+          if (!confirm("Hapus baris dengan kunci: " + kunciBaris + "?")) return;
+        } else if (namaAksi === "hapus_tabel") {
+          if (!confirm("Yakin ingin menghapus tabel `" + kunciBaris + "` beserta seluruh isinya (DROP TABLE)?")) return;
+        } else if (namaAksi === "hapus_db") {
+          if (!confirm("Yakin ingin menghapus database `" + kunciBaris + "` beserta seluruh tabelnya (DROP DATABASE)?")) return;
+        } else if (namaAksi === "reset_cari") {
+          if (inpCari) inpCari.value = "";
+        }
+        if (inpAksi) inpAksi.value = namaAksi;
+        if (inpKunci) inpKunci.value = kunciBaris;
+        submitForm();
+        return;
+      }
+
+      var btnDb = e.target.closest(".btn-pilih-db");
+      if (btnDb) {
+        e.preventDefault();
+        if (inpDb) inpDb.value = btnDb.getAttribute("data-db") || "";
+        if (inpTbl) inpTbl.value = "";
+        if (inpHal) inpHal.value = "1";
+        if (inpAksi) inpAksi.value = "muat_db";
+        submitForm();
+        return;
+      }
+
+      var btnTbl = e.target.closest(".btn-pilih-tabel");
+      if (btnTbl) {
+        e.preventDefault();
+        if (inpDb) inpDb.value = btnTbl.getAttribute("data-db") || "";
+        if (inpTbl) inpTbl.value = btnTbl.getAttribute("data-tabel") || "";
+        if (inpHal) inpHal.value = "1";
+        if (inpTab) inpTab.value = "jelajah";
+        if (inpAksi) inpAksi.value = "muat_db";
+        submitForm();
+        return;
+      }
+
+      var btnTab = e.target.closest(".btn-ganti-tab");
+      if (btnTab) {
+        if (inpTab) inpTab.value = btnTab.getAttribute("data-tab") || "jelajah";
+        if (inpAksi) inpAksi.value = "muat_db";
+        submitForm();
+      }
+    });
+  })();
+</script>
+</body>
+</html>

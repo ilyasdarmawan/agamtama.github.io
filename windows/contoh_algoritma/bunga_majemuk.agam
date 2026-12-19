@@ -1,0 +1,24 @@
+[@agam
+  var raw_pokok = "1000000"
+  var raw_bunga = "0.06"
+  var raw_tahun = "5"
+
+  ambil_query "pokok" ke raw_pokok
+  ambil_query "bunga" ke raw_bunga
+  ambil_query "tahun" ke raw_tahun
+
+  var pokok = ke_float(trim(ke_string(raw_pokok)))
+  var bunga = ke_float(trim(ke_string(raw_bunga)))
+  var tahun = ke_int(trim(ke_string(raw_tahun)))
+  if tahun < 0
+    var tahun = 0
+  end if
+
+  var saldo_akhir = pokok * pangkat(1.0 + bunga, tahun)
+  var pokok_r = bulatkan(pokok, 2)
+  var saldo_r = bulatkan(saldo_akhir, 2)
+  var selisih_r = bulatkan(saldo_akhir - pokok, 2)
+
+  header_http "Content-Type" "application/json; charset=utf-8"
+  respon raw "{\"pokok\":" + ke_string(pokok_r) + ",\"bunga_tahunan\":" + ke_string(bunga) + ",\"tahun\":" + ke_string(tahun) + ",\"saldo_akhir\":" + ke_string(saldo_r) + ",\"selisih_bunga\":" + ke_string(selisih_r) + "}"
+@]

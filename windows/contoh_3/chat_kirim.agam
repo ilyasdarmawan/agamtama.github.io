@@ -1,0 +1,45 @@
+[@agam
+  db_buka "chat.db"
+  db_jalan "CREATE TABLE IF NOT EXISTS pesan (id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL, username TEXT NOT NULL, pesan TEXT NOT NULL, waktu TEXT DEFAULT (datetime('now', 'localtime')))"
+
+  var ch = ""
+  var username = ""
+  var pesan = ""
+
+  ambil_post "channel" ke ch
+  ambil_post "username" ke username
+  ambil_post "pesan" ke pesan
+
+  ch = trim(ke_string(ch))
+  username = trim(ke_string(username))
+  pesan = trim(ke_string(pesan))
+
+  if ch == "" then
+    ch = "global"
+  end if
+  if username == "" then
+    username = "Tamu"
+  end if
+
+  if pesan == "" then
+    db_tutup
+    respon json {"ok": false, "error": "Pesan kosong"}
+    berhenti()
+  end if
+
+  db_jalan_param("INSERT INTO pesan (channel, username, pesan) VALUES (?, ?, ?);", ch, username, pesan)
+
+  var last_id = 0
+  var wkt = ""
+  db_kueri "q_last" "SELECT id, waktu FROM pesan WHERE rowid = last_insert_rowid()"
+  if db_baris("q_last") then
+    db_ambil "q_last" "id" ke last_id
+    db_ambil "q_last" "waktu" ke wkt
+  end if
+  db_tutup
+
+  var item = {"id": ke_int(last_id), "username": username, "pesan": pesan, "waktu": ke_string(wkt)}
+  var payload_json = ke_json(item)
+  siarkan ch payload_json
+  respon json {"ok": true, "item": item}
+@]

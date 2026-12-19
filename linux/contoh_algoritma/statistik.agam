@@ -1,0 +1,48 @@
+[@agam
+  fungsi rata_rata(data)
+    var n = panjang(data)
+    if n == 0
+      kembali 0
+    end if
+    var total = 0
+    for i = 0 to n - 1
+      var total = total + data[i]
+    next
+    kembali ke_float(total) / ke_float(n)
+  end fungsi
+
+  fungsi median_data(data)
+    var urut = urutkan(data)
+    var n = panjang(urut)
+    if n == 0
+      kembali 0
+    end if
+    var tengah = n / 2
+    if n % 2 == 1
+      kembali urut[tengah]
+    end if
+    kembali (urut[tengah - 1] + urut[tengah]) / 2.0
+  end fungsi
+
+  fungsi std_dev_populasi(data)
+    var n = panjang(data)
+    if n == 0
+      kembali 0
+    end if
+    var mean = rata_rata(data)
+    var jumlah_kuadrat = 0.0
+    for i = 0 to n - 1
+      var selisih = ke_float(data[i]) - mean
+      var jumlah_kuadrat = jumlah_kuadrat + pangkat(selisih, 2)
+    next
+    kembali akar(jumlah_kuadrat / ke_float(n))
+  end fungsi
+
+  var skor = [80, 95, 70, 88, 92, 75]
+  var mean_val = bulatkan(rata_rata(skor), 2)
+  var med_val = bulatkan(median_data(skor), 2)
+  var sd_val = bulatkan(std_dev_populasi(skor), 2)
+@]<div class="container">
+  <h3>Statistik Dasar</h3>
+  <p>Mean: <strong>[@= mean_val @]</strong> | Median: <strong>[@= med_val @]</strong> | StdDev: <strong>[@= sd_val @]</strong></p>
+</div>

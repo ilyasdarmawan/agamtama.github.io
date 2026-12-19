@@ -1,0 +1,27 @@
+[@agam
+  // Matriks 3x3 dalam 1D: [1,2,3, 4,5,6, 7,8,9]
+  var m = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  var diag_utama = 0
+  var diag_sekunder = 0
+
+  var r = 0
+  while r < 3
+    var diag_utama = diag_utama + m[r * 3 + r]
+    var diag_sekunder = diag_sekunder + m[r * 3 + (2 - r)]
+    var r = r + 1
+  next
+
+  var row_sums = ""
+  var i = 0
+  while i < 3
+    var s = m[i * 3 + 0] + m[i * 3 + 1] + m[i * 3 + 2]
+    if row_sums != ""
+      var row_sums = row_sums + ","
+    end if
+    var row_sums = row_sums + ke_string(s)
+    var i = i + 1
+  next
+
+  header_http "Content-Type" "application/json; charset=utf-8"
+  respon raw "{\"diag_utama\":" + ke_string(diag_utama) + ",\"diag_sekunder\":" + ke_string(diag_sekunder) + ",\"row_sums\":[" + row_sums + "]}"
+@]

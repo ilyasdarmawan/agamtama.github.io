@@ -1,0 +1,44 @@
+[@agam
+  fungsi adalah_palindrome(teks)
+    var bersih = huruf_kecil(trim(teks))
+    var dibalik = balik(bersih)
+    if bersih == dibalik
+      kembali 1
+    end if
+    kembali 0
+  end fungsi
+
+  fungsi max_subarray_sum(arr, k)
+    var n = panjang(arr)
+    if n < k atau k <= 0
+      kembali 0
+    end if
+
+    var window_sum = 0
+    var i = 0
+    while i < k
+      var window_sum = window_sum + arr[i]
+      var i = i + 1
+    next
+
+    var best = window_sum
+    var idx = k
+    while idx < n
+      var window_sum = window_sum + arr[idx] - arr[idx - k]
+      if window_sum > best
+        var best = window_sum
+      end if
+      var idx = idx + 1
+    next
+    kembali best
+  end fungsi
+
+  var kata = "Kasur Rusak"
+  var pal = adalah_palindrome(kata)
+  var penjualan_harian = [120, 340, 210, 500, 180, 420, 290]
+  var max_3_hari = max_subarray_sum(penjualan_harian, 3)
+@]<div class="container">
+  <h3>Latihan 5: Palindrome &amp; Sliding Window</h3>
+  <p>"[@= kata @]" palindrome? <strong>[@= pal @]</strong></p>
+  <p>Maksimum omzet 3 hari beruntun: <strong>[@= max_3_hari @]</strong></p>
+</div>

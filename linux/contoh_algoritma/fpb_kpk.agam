@@ -1,0 +1,29 @@
+[@agam
+  fungsi fpb(a, b)
+    var x = mutlak(ke_int(a))
+    var y = mutlak(ke_int(b))
+    while y != 0
+      var sisa = x % y
+      var x = y
+      var y = sisa
+    next
+    kembali x
+  end fungsi
+
+  fungsi kpk(a, b)
+    var x = mutlak(ke_int(a))
+    var y = mutlak(ke_int(b))
+    if x == 0 atau y == 0
+      kembali 0
+    end if
+    var g = fpb(x, y)
+    kembali (x / g) * y
+  end fungsi
+
+  var a = 48
+  var b = 180
+@]<div class="container">
+  <h3>FPB &amp; KPK</h3>
+  <p>FPB([@= a @], [@= b @]) = <strong>[@= fpb(a, b) @]</strong></p>
+  <p>KPK([@= a @], [@= b @]) = <strong>[@= kpk(a, b) @]</strong></p>
+</div>

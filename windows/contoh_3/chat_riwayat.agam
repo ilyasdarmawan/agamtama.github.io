@@ -1,0 +1,30 @@
+[@agam
+  db_buka "chat.db"
+  db_jalan "CREATE TABLE IF NOT EXISTS pesan (id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL, username TEXT NOT NULL, pesan TEXT NOT NULL, waktu TEXT DEFAULT (datetime('now', 'localtime')))"
+
+  var ch = ""
+  ambil_query "channel" ke ch
+  ch = trim(ke_string(ch))
+  if ch == "" then
+    ch = "global"
+  end if
+
+  var items = []
+  db_kueri_param("q_riwayat", "SELECT id, username, pesan, waktu FROM (SELECT id, username, pesan, waktu FROM pesan WHERE channel = ? ORDER BY id DESC LIMIT ?) ORDER BY id ASC", ch, 50)
+  while db_baris("q_riwayat") do
+    var id_val = 0
+    var user_val = ""
+    var msg_val = ""
+    var wkt_val = ""
+
+    db_ambil "q_riwayat" "id" ke id_val
+    db_ambil "q_riwayat" "username" ke user_val
+    db_ambil "q_riwayat" "pesan" ke msg_val
+    db_ambil "q_riwayat" "waktu" ke wkt_val
+
+    tambah(items, {"id": ke_int(id_val), "username": ke_string(user_val), "pesan": ke_string(msg_val), "waktu": ke_string(wkt_val)})
+  end while
+  db_tutup
+
+  respon json {"ok": true, "items": items}
+@]

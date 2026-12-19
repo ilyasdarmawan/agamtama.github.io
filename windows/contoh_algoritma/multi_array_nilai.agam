@@ -1,0 +1,31 @@
+[@agam
+  var nama = ["Budi", "Sari", "Raka", "Dewi"]
+  var uts = [80, 90, 65, 88]
+  var uas = [85, 92, 72, 94]
+
+  var n = panjang(nama)
+  var total_akhir = 0.0
+  var lulus = 0
+  var out = ""
+
+  var i = 0
+  while i < n
+    var akhir = (ke_float(uts[i]) * 0.4) + (ke_float(uas[i]) * 0.6)
+    var akhir_r = bulatkan(akhir, 2)
+    var status = "Remedial"
+    if akhir_r >= 75
+      var status = "Lulus"
+      var lulus = lulus + 1
+    end if
+    var total_akhir = total_akhir + akhir_r
+
+    if out != ""
+      var out = out + " | "
+    end if
+    var out = out + nama[i] + ":" + ke_string(akhir_r) + "(" + status + ")"
+    var i = i + 1
+  next
+
+  var rata_kelas = bulatkan(total_akhir / ke_float(n), 2)
+  respon raw out + " || Rata2=" + ke_string(rata_kelas) + ", Lulus=" + ke_string(lulus) + "/" + ke_string(n)
+@]

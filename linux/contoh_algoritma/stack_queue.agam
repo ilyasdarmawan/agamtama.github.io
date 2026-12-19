@@ -1,0 +1,48 @@
+[@agam
+  // --- STACK (LIFO) ---
+  fungsi stack_push(stack, item)
+    tambah(stack, item)
+    kembali stack
+  end fungsi
+
+  fungsi stack_pop(stack)
+    var n = panjang(stack)
+    if n == 0
+      kembali nil
+    end if
+    var top = stack[n - 1]
+    hapus_indeks(stack, n - 1)
+    kembali top
+  end fungsi
+
+  // --- QUEUE (FIFO) ---
+  fungsi queue_enqueue(queue, item)
+    tambah(queue, item)
+    kembali queue
+  end fungsi
+
+  fungsi queue_dequeue(queue)
+    if panjang(queue) == 0
+      kembali nil
+    end if
+    var depan = queue[0]
+    hapus_indeks(queue, 0)
+    kembali depan
+  end fungsi
+
+  var riwayat = []
+  stack_push(riwayat, "/beranda")
+  stack_push(riwayat, "/produk")
+  stack_push(riwayat, "/checkout")
+  var undo_halaman = stack_pop(riwayat)
+
+  var antrean = []
+  queue_enqueue(antrean, "A01")
+  queue_enqueue(antrean, "A02")
+  queue_enqueue(antrean, "A03")
+  var dipanggil = queue_dequeue(antrean)
+@]<div class="container">
+  <h3>Latihan 3: Stack &amp; Queue</h3>
+  <p>Undo halaman: <strong>[@= undo_halaman @]</strong> | Sisa stack: <code>[@= ke_json(riwayat) @]</code></p>
+  <p>Antrean dipanggil: <strong>[@= dipanggil @]</strong> | Sisa antrean: <code>[@= ke_json(antrean) @]</code></p>
+</div>

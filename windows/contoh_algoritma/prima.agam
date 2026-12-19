@@ -1,0 +1,35 @@
+[@agam
+  fungsi adalah_prima(n)
+    var x = ke_int(n)
+    if x < 2
+      kembali 0
+    end if
+    if x == 2
+      kembali 1
+    end if
+    if x % 2 == 0
+      kembali 0
+    end if
+
+    var batas = ke_int(akar(x))
+    var d = 3
+    while d <= batas
+      if x % d == 0
+        kembali 0
+      end if
+      var d = d + 2
+    next
+    kembali 1
+  end fungsi
+
+  var daftar_prima = []
+  for i = 1 to 50
+    if adalah_prima(i) == 1
+      tambah(daftar_prima, i)
+    end if
+  next
+@]<div class="container">
+  <h3>Bilangan Prima (1..50)</h3>
+  <p>Total prima: <strong>[@= panjang(daftar_prima) @]</strong></p>
+  <p><code>[@= ke_json(daftar_prima) @]</code></p>
+</div>

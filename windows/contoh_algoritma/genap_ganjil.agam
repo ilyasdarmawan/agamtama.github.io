@@ -1,0 +1,36 @@
+[@agam
+  fungsi cek_paritas(n)
+    var angka = ke_int(trim(ke_string(n)))
+    if angka % 2 == 0
+      kembali "genap"
+    end if
+    kembali "ganjil"
+  end fungsi
+
+  var raw_batas = "20"
+  ambil_query "batas" ke raw_batas
+  var batas = ke_int(trim(ke_string(raw_batas)))
+  if batas < 1
+    var batas = 20
+  end if
+
+  var genap = []
+  var ganjil = []
+  var total_genap = 0
+  var total_ganjil = 0
+
+  for i = 1 to batas
+    if i % 2 == 0
+      tambah(genap, i)
+      var total_genap = total_genap + i
+    else
+      tambah(ganjil, i)
+      var total_ganjil = total_ganjil + i
+    end if
+  next
+@]<div class="container">
+  <h3>Genap / Ganjil (1..[@= batas @])</h3>
+  <p>Status 7: <strong>[@= cek_paritas(7) @]</strong> | Status 12: <strong>[@= cek_paritas(12) @]</strong></p>
+  <p>Genap (jumlah [@= panjang(genap) @], total [@= total_genap @]): <code>[@= ke_json(genap) @]</code></p>
+  <p>Ganjil (jumlah [@= panjang(ganjil) @], total [@= total_ganjil @]): <code>[@= ke_json(ganjil) @]</code></p>
+</div>

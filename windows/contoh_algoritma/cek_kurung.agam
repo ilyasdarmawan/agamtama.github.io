@@ -1,0 +1,48 @@
+[@agam
+  var kasus = ["(a + [b * c])", "((a + b)", "][", "{[()]}"]
+  var hasil = ""
+  var i = 0
+  while i < panjang(kasus)
+    var k = kasus[i]
+    var depth = 0
+    var gagal = 0
+    var j = 0
+    while j < panjang(k)
+      var ch = potong(k, j, 1)
+      if ch == "("
+        var depth = depth + 1
+      end if
+      if ch == "["
+        var depth = depth + 1
+      end if
+      if ch == "{"
+        var depth = depth + 1
+      end if
+      if ch == ")"
+        var depth = depth - 1
+      end if
+      if ch == "]"
+        var depth = depth - 1
+      end if
+      if ch == "}"
+        var depth = depth - 1
+      end if
+      if depth < 0
+        var gagal = 1
+      end if
+      var j = j + 1
+    next
+    var ok = 0
+    if gagal == 0
+      if depth == 0
+        var ok = 1
+      end if
+    end if
+    if hasil != ""
+      var hasil = hasil + "; "
+    end if
+    var hasil = hasil + k + "=>" + ke_string(ok)
+    var i = i + 1
+  next
+  respon raw hasil
+@]

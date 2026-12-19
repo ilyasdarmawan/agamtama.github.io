@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <title>Update Saham BBCA &amp; TLKM</title>
+</head>
+<body class="bg-light">
+  [@agam
+    var kirim = ""
+    var kode = "BBCA"
+    var emiten = "Bank Central Asia"
+    var harga_str = "10250"
+    var info = ""
+
+    ambil_query "kirim" ke kirim
+    ambil_post "kode" ke kode
+    ambil_post "emiten" ke emiten
+    ambil_post "harga_input" ke harga_str
+
+    if kirim == "1" dan metode_http() == "POST" then
+      kode = huruf_besar(trim(ke_string(kode)))
+      emiten = trim(ke_string(emiten))
+      var harga_num = ke_int(trim(ke_string(harga_str)))
+      var waktu_now = ke_string(waktu_unix())
+
+      if kode == "" then
+        kode = "BBCA"
+      end if
+      if emiten == "" then
+        emiten = "Emiten"
+      end if
+      if harga_num <= 0 then
+        harga_num = 1000
+      end if
+
+      db_buka "saham.db"
+      db_jalan "CREATE TABLE IF NOT EXISTS harga_saham (id INTEGER PRIMARY KEY AUTOINCREMENT, kode_saham TEXT, nama_emiten TEXT, harga_baru INTEGER, waktu_tick TEXT);"
+      db_jalan_param("INSERT INTO harga_saham (kode_saham, nama_emiten, harga_baru, waktu_tick) VALUES (?, ?, ?, ?);", kode, emiten, harga_num, waktu_now)
+      db_tutup
+
+      var payload_sse = kode + " -> Rp " + ke_string(harga_num)
+      siarkan "saham" payload_sse
+      info = "Tersimpan & disiarkan: " + payload_sse
+    end if
+  @]
+
+  <div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h4 mb-0">Update Harga Saham (BBCA &amp; TLKM)</h1>
+      <a href="/contoh_2/monitor_saham.agam" target="_blank" class="btn btn-dark btn-sm">Buka Monitoring Realtime</a>
+    </div>
+
+    [@agam if info != "" then @]
+      <div class="alert alert-success py-2">[@= info @]</div>
+    [@agam end if @]
+
+    <div id="alert-simulasi" class="alert alert-info py-2 d-none"></div>
+
+    <!-- Kontrol Cepat Naik / Turun Masing-Masing Saham -->
+    <div class="row g-3 mb-4">
+      <div class="col-md-6">
+        <div class="card shadow-sm border-info h-100">
+          <div class="card-header bg-info text-dark fw-bold">Simulasi Cepat: BBCA</div>
+          <div class="card-body d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-success btn-sm" onclick="kirimCepat('BBCA','Bank Central Asia',10350)">BBCA Naik (10350)</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="kirimCepat('BBCA','Bank Central Asia',10150)">BBCA Turun (10150)</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="kirimAcak('BBCA','Bank Central Asia',10250)">BBCA Acak +/-120</button>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6">
+        <div class="card shadow-sm border-warning h-100">
+          <div class="card-header bg-warning text-dark fw-bold">Simulasi Cepat: TLKM</div>
+          <div class="card-body d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-success btn-sm" onclick="kirimCepat('TLKM','Telkom Indonesia',3220)">TLKM Naik (3220)</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="kirimCepat('TLKM','Telkom Indonesia',3040)">TLKM Turun (3040)</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="kirimAcak('TLKM','Telkom Indonesia',3120)">TLKM Acak +/-80</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Form Manual -->
+    <div class="card shadow-sm">
+      <div class="card-header fw-bold">Input Manual Tick Saham</div>
+      <div class="card-body">
+        <form method="post" action="/contoh_2/update_saham.agam?kirim=1" class="row g-3">
+          <div class="col-md-3">
+            <label class="form-label">Kode Saham</label>
+            <select name="kode" id="inpKode" class="form-select" onchange="sinkronEmiten()">
+              <option value="BBCA">BBCA</option>
+              <option value="TLKM">TLKM</option>
+            </select>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label">Nama Emiten</label>
+            <input type="text" name="emiten" id="inpEmiten" value="Bank Central Asia" class="form-control" required>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Harga Baru (Rp)</label>
+            <input type="number" name="harga_input" id="inpHarga" value="10250" class="form-control" required>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary">Kirim Tick</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ENDPOINT_UPDATE = "/contoh_2/update_saham.agam?kirim=1";
+    const lastPrice = { BBCA: 10250, TLKM: 3120 };
+
+    function sinkronEmiten() {
+      const k = document.getElementById("inpKode").value;
+      document.getElementById("inpEmiten").value = (k === "TLKM") ? "Telkom Indonesia" : "Bank Central Asia";
+      document.getElementById("inpHarga").value = lastPrice[k] || 1000;
+    }
+
+    async function kirimCepat(kode, emiten, harga) {
+      lastPrice[kode] = harga;
+      const banner = document.getElementById("alert-simulasi");
+      const body = new URLSearchParams({
+        kode: kode,
+        emiten: emiten,
+        harga_input: String(harga)
+      }).toString();
+
+      try {
+        const res = await fetch(ENDPOINT_UPDATE, {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: body
+        });
+        if (banner) {
+          banner.className = res.ok ? "alert alert-success py-2" : "alert alert-danger py-2";
+          banner.textContent = res.ok
+            ? ("Simulasi terkirim: " + kode + " -> Rp " + harga)
+            : ("Gagal mengirim simulasi (HTTP " + res.status + ")");
+          banner.classList.remove("d-none");
+        }
+      } catch (err) {
+        if (banner) {
+          banner.className = "alert alert-danger py-2";
+          banner.textContent = "Error jaringan: " + err.message;
+          banner.classList.remove("d-none");
+        }
+      }
+    }
+
+    async function kirimAcak(kode, emiten, dasar) {
+      const step = (kode === "TLKM") ? 80 : 120;
+      const cur = lastPrice[kode] || dasar;
+      const delta = Math.floor(Math.random() * (step * 2 + 1)) - step;
+      const next = Math.max(100, cur + delta);
+      await kirimCepat(kode, emiten, next);
+    }
+  </script>
+</body>
+</html>

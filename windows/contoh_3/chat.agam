@@ -1,0 +1,195 @@
+[@agam
+  header_http("Content-Type", "text/html; charset=utf-8")
+  respon raw "<!DOCTYPE html>
+<html lang=\"id\">
+<head>
+  <meta charset=\"UTF-8\">
+  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">
+  <title>Chat Real-Time Agamtama</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #e2e8f0; display: flex; justify-content: center; padding: 20px; }
+    .app { width: 100%; max-width: 720px; background: #1e293b; border-radius: 12px; overflow: hidden; border: 1px solid #334155; }
+    .header { padding: 14px 18px; background: #0f172a; border-bottom: 1px solid #334155; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #334155; color: #cbd5e1; }
+    .status.ok { background: #14532d; color: #86efac; }
+    .user-box { display: flex; gap: 8px; align-items: center; }
+    .user-box input { padding: 6px 10px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #fff; width: 170px; }
+    .messages { height: 420px; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+    .msg { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 10px 12px; }
+    .msg-head { display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; margin-bottom: 4px; }
+    .msg-user { font-weight: 700; color: #38bdf8; }
+    .msg-body { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.45; }
+    .form-box { display: flex; gap: 8px; padding: 14px; background: #0f172a; border-top: 1px solid #334155; }
+    .form-box input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #fff; }
+    .form-box button { padding: 10px 16px; border: none; border-radius: 8px; background: #0284c7; color: #fff; font-weight: 600; cursor: pointer; }
+    .form-box button:hover { background: #0369a1; }
+    .err-banner { background: #450a0a; color: #fca5a5; padding: 8px 14px; font-size: 13px; display: none; }
+  </style>
+</head>
+<body>
+  <div class=\"app\">
+    <div class=\"header\">
+      <div>
+        <strong>Ruang Chat</strong>
+        <span id=\"sseStatus\" class=\"status\">Menghubungkan...</span>
+      </div>
+      <div class=\"user-box\">
+        <label for=\"usernameInput\" style=\"font-size:13px;color:#94a3b8;\">Nama:</label>
+        <input id=\"usernameInput\" type=\"text\" maxlength=\"32\" placeholder=\"mis. Budi\">
+      </div>
+    </div>
+
+    <div id=\"errBanner\" class=\"err-banner\"></div>
+    <div id=\"messages\" class=\"messages\"></div>
+
+    <form id=\"chatForm\" class=\"form-box\">
+      <input id=\"pesanInput\" type=\"text\" maxlength=\"1000\" placeholder=\"Tulis pesan (boleh pakai tanda ' atau &quot;)...\" autocomplete=\"off\" required>
+      <button type=\"submit\">Kirim</button>
+    </form>
+  </div>
+
+  <script>
+    const basePath = \"/contoh_3\";
+    const channel = \"global\";
+    const messagesEl = document.getElementById(\"messages\");
+    const usernameInput = document.getElementById(\"usernameInput\");
+    const pesanInput = document.getElementById(\"pesanInput\");
+    const chatForm = document.getElementById(\"chatForm\");
+    const sseStatus = document.getElementById(\"sseStatus\");
+    const errBanner = document.getElementById(\"errBanner\");
+
+    const savedUser = localStorage.getItem(\"agam_chat_user\") || \"Tamu\";
+    usernameInput.value = savedUser;
+
+    usernameInput.addEventListener(\"change\", () => {
+      const clean = usernameInput.value.trim() || \"Tamu\";
+      usernameInput.value = clean;
+      localStorage.setItem(\"agam_chat_user\", clean);
+    });
+
+    const seenIds = new Set();
+
+    function tampilError(msg) {
+      errBanner.textContent = msg;
+      errBanner.style.display = \"block\";
+    }
+
+    function sembunyiError() {
+      errBanner.textContent = \"\";
+      errBanner.style.display = \"none\";
+    }
+
+    function renderPesan(item) {
+      if (!item) return;
+      const idStr = String(item.id || \"\");
+      if (idStr && idStr !== \"0\" && seenIds.has(idStr)) return;
+      if (idStr && idStr !== \"0\") seenIds.add(idStr);
+
+      const div = document.createElement(\"div\");
+      div.className = \"msg\";
+
+      const head = document.createElement(\"div\");
+      head.className = \"msg-head\";
+
+      const userSpan = document.createElement(\"span\");
+      userSpan.className = \"msg-user\";
+      userSpan.textContent = item.username || \"Tamu\";
+
+      const timeSpan = document.createElement(\"span\");
+      timeSpan.textContent = item.waktu || \"\";
+
+      const bodyDiv = document.createElement(\"div\");
+      bodyDiv.className = \"msg-body\";
+      bodyDiv.textContent = item.pesan || \"\";
+
+      head.append(userSpan, timeSpan);
+      div.append(head, bodyDiv);
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    let sedangMemuat = false;
+    async function muatRiwayat() {
+      if (sedangMemuat) return;
+      sedangMemuat = true;
+      try {
+        const res = await fetch(basePath + \"/chat_riwayat.agam?channel=\" + encodeURIComponent(channel), { cache: \"no-store\" });
+        const text = await res.text();
+        if (!res.ok) return;
+        const data = JSON.parse(text);
+        if (data.ok && Array.isArray(data.items)) {
+          data.items.forEach(renderPesan);
+          sembunyiError();
+        }
+      } catch (err) {
+        console.warn(\"Sinkronisasi riwayat tertunda:\", err.message);
+      } finally {
+        sedangMemuat = false;
+      }
+    }
+
+    function setTerhubung() {
+      sseStatus.textContent = \"Terhubung (Real-Time)\";
+      sseStatus.classList.add(\"ok\");
+    }
+
+    function prosesEventSSE(raw) {
+      if (!raw) return;
+      try {
+        const payload = JSON.parse(raw);
+        renderPesan(payload);
+      } catch (e) {
+        console.error(\"Format SSE tidak valid:\", raw);
+      }
+    }
+
+    const es = new EventSource(\"/events?channel=\" + encodeURIComponent(channel));
+    es.onopen = setTerhubung;
+    es.addEventListener(\"siap\", setTerhubung);
+    es.addEventListener(\"pesan\", (ev) => prosesEventSSE(ev.data));
+    es.onmessage = (ev) => prosesEventSSE(ev.data);
+    es.onerror = () => {
+      sseStatus.textContent = \"Sinkronisasi Aktif\";
+      sseStatus.classList.add(\"ok\");
+    };
+
+    chatForm.addEventListener(\"submit\", async (e) => {
+      e.preventDefault();
+      const username = (usernameInput.value.trim() || \"Tamu\");
+      const pesan = pesanInput.value.trim();
+      if (!pesan) return;
+
+      localStorage.setItem(\"agam_chat_user\", username);
+
+      try {
+        const res = await fetch(basePath + \"/chat_kirim.agam\", {
+          method: \"POST\",
+          headers: { \"Content-Type\": \"application/json\" },
+          body: JSON.stringify({ channel, username, pesan })
+        });
+        const text = await res.text();
+        if (!res.ok) {
+          tampilError(\"HTTP \" + res.status + \": \" + text.replace(/<[^>]+>/g, \"\").trim());
+          return;
+        }
+        const out = JSON.parse(text);
+        if (!out.ok) {
+          tampilError(out.error || \"Gagal mengirim pesan\");
+          return;
+        }
+        sembunyiError();
+        if (out.item) renderPesan(out.item);
+        pesanInput.value = \"\";
+        pesanInput.focus();
+      } catch (err) {
+        tampilError(\"Error kirim: \" + err.message);
+      }
+    });
+
+    muatRiwayat();
+    setInterval(muatRiwayat, 1500);
+  </script>
+</body>
+</html>"
+@]

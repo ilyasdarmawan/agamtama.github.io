@@ -1,0 +1,29 @@
+[@agam
+  var user_id = [1, 2, 3]
+  var user_nama = ["Andi", "Citra", "Fajar"]
+
+  var order_uid = [2, 1, 2, 9, 3]
+  var order_total = [150000, 250000, 75000, 50000, 120000]
+
+  var omzet_valid = 0
+  var orphan = 0
+  var baris = ""
+
+  var i = 0
+  while i < panjang(order_uid)
+    var uid = order_uid[i]
+    var idx = cari_indeks(user_id, uid)
+    if idx >= 0
+      var omzet_valid = omzet_valid + order_total[i]
+      if baris != ""
+        var baris = baris + ", "
+      end if
+      var baris = baris + user_nama[idx] + "=" + ke_string(order_total[i])
+    else
+      var orphan = orphan + 1
+    end if
+    var i = i + 1
+  next
+
+  respon raw "Valid=[" + baris + "] Omzet=" + ke_string(omzet_valid) + " Orphan=" + ke_string(orphan)
+@]
