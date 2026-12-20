@@ -22,6 +22,8 @@ Agamtama sudah menyediakan antarmuka web mini bergaya phpMyAdmin untuk mengelola
 * **Folder `agam_mysqliteadmin/`** — Antarmuka manajemen visual untuk database **SQLite** (menjelajahi file database, melihat struktur tabel, melihat isi data, mengedit baris, serta menghapus data).
 * **Folder `agam_mysqladmin/`** — Antarmuka manajemen visual untuk database **MySQL / MariaDB** (mengelola database, tabel, data, dan eksekusi kueri SQL).
 
+Untuk di linux setelah terinstall mariadb maka set password db nya di mariadb dengan ini 
+mariadb -h 127.0.0.1 -u root -pagam123 agamdb -e "SELECT 1"
 ---
 
 ## Struktur & Mulai Cepat
