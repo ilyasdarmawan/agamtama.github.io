@@ -6,8 +6,12 @@ Runtime dan bahasa skrip web *server-side* berbasis C dengan sintaks berbahasa I
 
 ## Persiapan Database: SQLite vs. MySQL/MariaDB
 
-* **SQLite — Tidak Perlu Instalasi Tambahan:** Agamtama menggunakan SQLite secara bawaan (*embedded*). Anda cukup memanggil `db_buka "nama_file.db"` langsung dari skrip `.agam` tanpa perlu menginstal atau menjalankan layanan server database terpisah.
+**Untuk di windows**
+SQLite — Tidak Perlu Instalasi Tambahan: Agamtama menggunakan SQLite secara bawaan (*embedded*). Anda cukup memanggil `db_buka "nama_file.db"` langsung dari skrip `.agam` tanpa perlu menginstal atau menjalankan layanan server database terpisah.
 * **MySQL / MariaDB — Wajib Terinstal & Berjalan:** Untuk menggunakan MySQL atau MariaDB, server database harus sudah terinstal dan aktif di sistem Anda. Pada pengujian lokal, Anda bisa memanfaatkan layanan MySQL/MariaDB dari **XAMPP** (milik PHP) sebagai server database lokal sebelum menghubungkannya dari Agamtama.
+
+**Untuk di linux** perlu install paket yang dibutuhkan bahasa pemrograman agamtama seperti ini ;
+**sudo apt install libsqlite3-0 libssl3 libcurl4 libmariadb3**
 
 ---
 
