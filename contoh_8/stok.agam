@@ -1,0 +1,341 @@
+[@agam
+var pesan_ok = ""
+var pesan_err = ""
+var csrf = trim(csrf_token())
+
+db_buka "contoh_8_stok.db"
+
+jika metode_http() == "POST" maka
+    var csrf_post = ""
+    ambil_post "_csrf" ke csrf_post
+    csrf_post = trim(csrf_post)
+
+    var csrf_ok = validasi_csrf()
+    jika csrf_ok == 0 dan panjang(csrf_post) > 0 dan banding_aman(csrf_post, csrf) == 1 maka
+        csrf_ok = 1
+    end jika
+
+    jika csrf_ok == 0 maka
+        status_http(403)
+        pesan_err = "Token CSRF tidak valid. Muat ulang halaman."
+    selainnya
+        var aksi = ""
+        ambil_post "aksi" ke aksi
+
+        jika aksi == "tambah_barang" maka
+            var kode = ""
+            var nama = ""
+            var satuan = ""
+            var stok_awal_s = ""
+            ambil_post "kode" ke kode
+            ambil_post "nama" ke nama
+            ambil_post "satuan" ke satuan
+            ambil_post "stok_awal" ke stok_awal_s
+
+            kode = huruf_besar(trim(kode))
+            nama = trim(nama)
+            satuan = trim(satuan)
+            jika panjang(satuan) == 0 maka satuan = "pcs" end jika
+            var stok_awal = ke_int(trim(stok_awal_s))
+            jika stok_awal < 0 maka stok_awal = 0 end jika
+
+            jika panjang(kode) == 0 atau panjang(nama) == 0 maka
+                pesan_err = "Kode dan nama barang wajib diisi."
+            selainnya
+                db_transaksi_mulai()
+                db_jalan_param("INSERT INTO barang (kode, nama, satuan, stok) VALUES (?, ?, ?, ?)", kode, nama, satuan, stok_awal)
+                var id_baru = 0
+                db_kueri_param("q_id", "SELECT id FROM barang WHERE kode = ?", kode)
+                jika db_baris("q_id") == 1 maka
+                    db_ambil "q_id" "id" ke id_baru
+                end jika
+                jika stok_awal > 0 dan id_baru > 0 maka
+                    db_jalan_param("INSERT INTO mutasi_stok (barang_id, jenis, jumlah, keterangan, waktu) VALUES (?, 'MASUK', ?, 'Stok awal', ?)", id_baru, stok_awal, waktu_unix())
+                end jika
+                db_transaksi_simpan()
+                pesan_ok = "Barang baru berhasil ditambahkan."
+            end jika
+
+        selain_jika aksi == "mutasi" maka
+            var bid_s = ""
+            var jenis = ""
+            var jml_s = ""
+            var ket = ""
+            ambil_post "barang_id" ke bid_s
+            ambil_post "jenis" ke jenis
+            ambil_post "jumlah" ke jml_s
+            ambil_post "keterangan" ke ket
+
+            var bid = ke_int(trim(bid_s))
+            var jml = ke_int(trim(jml_s))
+            jenis = huruf_besar(trim(jenis))
+            ket = trim(ket)
+            jika panjang(ket) == 0 maka ket = "-" end jika
+
+            jika bid <= 0 atau jml <= 0 maka
+                pesan_err = "Pilih barang dan masukkan jumlah lebih dari 0."
+            selain_jika jenis != "MASUK" dan jenis != "KELUAR" maka
+                pesan_err = "Jenis mutasi harus MASUK atau KELUAR."
+            selainnya
+                var stok_skrg = 0
+                var nama_brg = ""
+                db_kueri_param("q_brg", "SELECT nama, stok FROM barang WHERE id = ?", bid)
+                jika db_baris("q_brg") == 0 maka
+                    pesan_err = "Barang tidak ditemukan."
+                selainnya
+                    db_ambil "q_brg" "nama" ke nama_brg
+                    db_ambil "q_brg" "stok" ke stok_skrg
+
+                    jika jenis == "KELUAR" dan stok_skrg < jml maka
+                        pesan_err = "Stok " + nama_brg + " tidak cukup (tersedia: " + ke_string(stok_skrg) + ")."
+                    selainnya
+                        db_transaksi_mulai()
+                        jika jenis == "MASUK" maka
+                            db_jalan_param("UPDATE barang SET stok = stok + ? WHERE id = ?", jml, bid)
+                        selainnya
+                            db_jalan_param("UPDATE barang SET stok = stok - ? WHERE id = ?", jml, bid)
+                        end jika
+                        db_jalan_param("INSERT INTO mutasi_stok (barang_id, jenis, jumlah, keterangan, waktu) VALUES (?, ?, ?, ?, ?)", bid, jenis, jml, ket, waktu_unix())
+                        db_transaksi_simpan()
+                        pesan_ok = "Mutasi " + jenis + " (" + ke_string(jml) + ") untuk " + nama_brg + " tersimpan."
+                    end jika
+                end jika
+            end jika
+        end jika
+    end jika
+    csrf = trim(csrf_token())
+end jika
+
+var daftar_barang = []
+var total_item = 0
+var total_unit = 0
+db_kueri "q_stok" "SELECT id, kode, nama, satuan, stok FROM barang ORDER BY nama ASC"
+selama db_baris("q_stok") == 1 lakukan
+    var rid = 0
+    var rkode = ""
+    var rnama = ""
+    var rsat = ""
+    var rstok = 0
+    db_ambil "q_stok" "id" ke rid
+    db_ambil "q_stok" "kode" ke rkode
+    db_ambil "q_stok" "nama" ke rnama
+    db_ambil "q_stok" "satuan" ke rsat
+    db_ambil "q_stok" "stok" ke rstok
+    tambah(daftar_barang, {"id": rid, "kode": rkode, "nama": rnama, "satuan": rsat, "stok": rstok})
+    total_item = total_item + 1
+    total_unit = total_unit + rstok
+end while
+
+var daftar_mutasi = []
+db_kueri "q_mut" "SELECT m.id, b.kode, b.nama, m.jenis, m.jumlah, m.keterangan FROM mutasi_stok m JOIN barang b ON b.id = m.barang_id ORDER BY m.id DESC LIMIT 15"
+selama db_baris("q_mut") == 1 lakukan
+    var mid = 0
+    var mkode = ""
+    var mnama = ""
+    var mjenis = ""
+    var mjml = 0
+    var mket = ""
+    db_ambil "q_mut" "id" ke mid
+    db_ambil "q_mut" "kode" ke mkode
+    db_ambil "q_mut" "nama" ke mnama
+    db_ambil "q_mut" "jenis" ke mjenis
+    db_ambil "q_mut" "jumlah" ke mjml
+    db_ambil "q_mut" "keterangan" ke mket
+    tambah(daftar_mutasi, {"id": mid, "kode": mkode, "nama": mnama, "jenis": mjenis, "jumlah": mjml, "keterangan": mket})
+end while
+
+db_tutup
+@]
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>Contoh 8 - Inventory Sederhana</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-dark">
+        <div class="container">
+            <a href="/contoh_8/stok.agam" class="navbar-brand">Contoh 8 &bull; Inventory</a>
+            <a href="/contoh_8/init_stok.agam" class="btn btn-outline-light btn-sm">Reset/Init DB</a>
+        </div>
+    </nav>
+
+    <div class="container py-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h4 class="m-0">Inventory Sederhana (Terima &amp; Keluar)</h4>
+            <div class="small text-muted">
+                Jenis Barang: <strong>[@= total_item @]</strong> | Total Stok: <strong>[@= total_unit @]</strong>
+            </div>
+        </div>
+
+        [@agam jika panjang(pesan_ok) > 0 maka @]
+            <div class="alert alert-success py-2">[@= pesan_ok @]</div>
+        [@agam end jika @]
+        [@agam jika panjang(pesan_err) > 0 maka @]
+            <div class="alert alert-danger py-2">[@= pesan_err @]</div>
+        [@agam end jika @]
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-7">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white fw-bold">Catat Terima / Keluar Barang</div>
+                    <div class="card-body">
+                        <form method="POST" action="/contoh_8/stok.agam" class="row g-2">
+                            <input type="hidden" name="_csrf" value="[@= csrf @]">
+                            <input type="hidden" name="aksi" value="mutasi">
+
+                            <div class="col-md-6">
+                                <label class="form-label small">Barang</label>
+                                <select name="barang_id" class="form-select" required>
+                                    [@agam
+                                    var jbrg = panjang(daftar_barang)
+                                    for i = 0 to jbrg - 1
+                                        var b = daftar_barang[i]
+                                    @]
+                                        <option value="[@= b["id"] @]">[@= b["kode"] @] - [@= b["nama"] @] (stok: [@= b["stok"] @])</option>
+                                    [@agam next @]
+                                </select>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label small">Jenis</label>
+                                <select name="jenis" class="form-select">
+                                    <option value="MASUK">Terima (Masuk)</option>
+                                    <option value="KELUAR">Keluar</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label small">Jumlah</label>
+                                <input type="number" name="jumlah" min="1" class="form-control" required>
+                            </div>
+
+                            <div class="col-md-9">
+                                <label class="form-label small">Keterangan</label>
+                                <input type="text" name="keterangan" class="form-control" placeholder="No. SJ / PO / catatan">
+                            </div>
+
+                            <div class="col-md-3 d-flex align-items-end">
+                                <button type="submit" class="btn btn-primary w-100">Simpan</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-md-5">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-white fw-bold">Tambah Barang Baru</div>
+                    <div class="card-body">
+                        <form method="POST" action="/contoh_8/stok.agam" class="row g-2">
+                            <input type="hidden" name="_csrf" value="[@= csrf @]">
+                            <input type="hidden" name="aksi" value="tambah_barang">
+
+                            <div class="col-md-5">
+                                <input type="text" name="kode" class="form-control" placeholder="Kode (BRG-03)" required>
+                            </div>
+                            <div class="col-md-7">
+                                <input type="text" name="nama" class="form-control" placeholder="Nama barang" required>
+                            </div>
+                            <div class="col-md-5">
+                                <input type="text" name="satuan" class="form-control" placeholder="Satuan (pcs)">
+                            </div>
+                            <div class="col-md-4">
+                                <input type="number" name="stok_awal" min="0" value="0" class="form-control">
+                            </div>
+                            <div class="col-md-3">
+                                <button type="submit" class="btn btn-success w-100">Tambah</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-white fw-bold">Daftar Stok Terkini</div>
+            <div class="table-responsive">
+                <table class="table table-striped table-hover m-0">
+                    <thead>
+                        <tr>
+                            <th>Kode</th>
+                            <th>Nama Barang</th>
+                            <th>Satuan</th>
+                            <th class="text-end">Stok</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        [@agam
+                        var jbrg2 = panjang(daftar_barang)
+                        jika jbrg2 == 0 maka
+                        @]
+                            <tr><td colspan="4" class="text-center text-muted py-3">Belum ada barang.</td></tr>
+                        [@agam
+                        selainnya
+                            for i = 0 to jbrg2 - 1
+                                var item = daftar_barang[i]
+                        @]
+                            <tr>
+                                <td><code>[@= item["kode"] @]</code></td>
+                                <td>[@= item["nama"] @]</td>
+                                <td>[@= item["satuan"] @]</td>
+                                <td class="text-end fw-bold [@agam jika item["stok"] <= 2 maka @]text-danger[@agam end jika @]">[@= item["stok"] @]</td>
+                            </tr>
+                        [@agam
+                            next
+                        end jika
+                        @]
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card shadow-sm">
+            <div class="card-header bg-white fw-bold">Riwayat Mutasi Terakhir (15 data)</div>
+            <div class="table-responsive">
+                <table class="table table-sm m-0">
+                    <thead>
+                        <tr>
+                            <th>Kode</th>
+                            <th>Barang</th>
+                            <th>Jenis</th>
+                            <th class="text-end">Jumlah</th>
+                            <th>Keterangan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        [@agam
+                        var jmut = panjang(daftar_mutasi)
+                        jika jmut == 0 maka
+                        @]
+                            <tr><td colspan="5" class="text-center text-muted py-3">Belum ada mutasi.</td></tr>
+                        [@agam
+                        selainnya
+                            for i = 0 to jmut - 1
+                                var m = daftar_mutasi[i]
+                        @]
+                            <tr>
+                                <td><code>[@= m["kode"] @]</code></td>
+                                <td>[@= m["nama"] @]</td>
+                                <td>
+                                    [@agam jika m["jenis"] == "MASUK" maka @]
+                                        <span class="badge bg-success">MASUK</span>
+                                    [@agam selainnya @]
+                                        <span class="badge bg-warning text-dark">KELUAR</span>
+                                    [@agam end jika @]
+                                </td>
+                                <td class="text-end">[@= m["jumlah"] @]</td>
+                                <td>[@= m["keterangan"] @]</td>
+                            </tr>
+                        [@agam
+                            next
+                        end jika
+                        @]
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
