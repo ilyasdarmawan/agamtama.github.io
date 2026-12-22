@@ -1,0 +1,185 @@
+[@agam
+var uid_str = ""
+var unama = ""
+session_get "user_id" ke uid_str
+session_get "user_nama" ke unama
+
+jika panjang(unama) == 0 maka
+    alih_ke "/contoh_7/login.agam"
+    berhenti()
+end jika
+
+var uid = ke_int(trim(uid_str))
+var pesan_ok = ""
+var pesan_err = ""
+var csrf = trim(csrf_token())
+
+db_buka "todo_belajar.db"
+
+jika metode_http() == "POST" maka
+    var csrf_post = ""
+    ambil_post "_csrf" ke csrf_post
+    csrf_post = trim(csrf_post)
+
+    var csrf_ok = validasi_csrf()
+    jika csrf_ok == 0 dan panjang(csrf_post) > 0 dan banding_aman(csrf_post, csrf) == 1 maka
+        csrf_ok = 1
+    end jika
+
+    jika csrf_ok == 0 maka
+        status_http(403)
+        pesan_err = "Token CSRF tidak valid."
+    selainnya
+        var aksi = ""
+        ambil_post "aksi" ke aksi
+
+        jika aksi == "tambah" maka
+            var judul = ""
+            ambil_post "judul" ke judul
+            judul = trim(judul)
+            jika panjang(judul) == 0 maka
+                pesan_err = "Judul tugas tidak boleh kosong."
+            selainnya
+                db_jalan_param("INSERT INTO todos (user_id, judul, selesai, dibuat_pada) VALUES (?, ?, 0, ?)", uid, judul, waktu_unix())
+                pesan_ok = "Tugas ditambahkan."
+            end jika
+
+        selain_jika aksi == "toggle" maka
+            var tid_s = ""
+            ambil_post "id" ke tid_s
+            var tid = ke_int(trim(tid_s))
+            db_jalan_param("UPDATE todos SET selesai = CASE WHEN selesai = 1 THEN 0 ELSE 1 END WHERE id = ? AND user_id = ?", tid, uid)
+            pesan_ok = "Status tugas diperbarui."
+
+        selain_jika aksi == "ubah" maka
+            var tid_s = ""
+            var judul_baru = ""
+            ambil_post "id" ke tid_s
+            ambil_post "judul" ke judul_baru
+            judul_baru = trim(judul_baru)
+            jika panjang(judul_baru) == 0 maka
+                pesan_err = "Judul baru tidak boleh kosong."
+            selainnya
+                db_jalan_param("UPDATE todos SET judul = ? WHERE id = ? AND user_id = ?", judul_baru, ke_int(trim(tid_s)), uid)
+                pesan_ok = "Tugas diperbarui."
+            end jika
+
+        selain_jika aksi == "hapus" maka
+            var tid_s = ""
+            ambil_post "id" ke tid_s
+            db_jalan_param("DELETE FROM todos WHERE id = ? AND user_id = ?", ke_int(trim(tid_s)), uid)
+            pesan_ok = "Tugas dihapus."
+        end jika
+    end jika
+    csrf = trim(csrf_token())
+end jika
+
+var edit_id_str = ""
+ambil_query "edit" ke edit_id_str
+var edit_id = ke_int(trim(edit_id_str))
+
+var daftar = []
+db_kueri_param("q_list", "SELECT id, judul, selesai FROM todos WHERE user_id = ? ORDER BY id DESC", uid)
+selama db_baris("q_list") == 1 lakukan
+    var rid = 0
+    var rjudul = ""
+    var rselesai = 0
+    db_ambil "q_list" "id" ke rid
+    db_ambil "q_list" "judul" ke rjudul
+    db_ambil "q_list" "selesai" ke rselesai
+    tambah(daftar, {"id": rid, "judul": rjudul, "selesai": rselesai})
+end while
+db_tutup
+@]
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>To-Do List - Agamtama</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+    <nav class="navbar navbar-dark bg-primary">
+        <div class="container">
+            <a href="/contoh_7/menu.agam" class="navbar-brand">&larr; Menu Utama</a>
+            <div class="d-flex align-items-center gap-3">
+                <span class="text-white small">[@= unama @]</span>
+                <a href="/contoh_7/logout.agam" class="btn btn-outline-light btn-sm">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container py-4" style="max-width: 720px;">
+        <h4 class="mb-3">CRUD To-Do List</h4>
+
+        [@agam jika panjang(pesan_ok) > 0 maka @]
+            <div class="alert alert-success py-2">[@= pesan_ok @]</div>
+        [@agam end jika @]
+        [@agam jika panjang(pesan_err) > 0 maka @]
+            <div class="alert alert-danger py-2">[@= pesan_err @]</div>
+        [@agam end jika @]
+
+        <form method="POST" action="/contoh_7/todo.agam" class="input-group mb-4">
+            <input type="hidden" name="_csrf" value="[@= csrf @]">
+            <input type="hidden" name="aksi" value="tambah">
+            <input type="text" name="judul" class="form-control" placeholder="Tulis tugas baru..." required>
+            <button type="submit" class="btn btn-primary">Tambah</button>
+        </form>
+
+        <div class="card shadow-sm">
+            <ul class="list-group list-group-flush">
+                [@agam
+                var jml = panjang(daftar)
+                jika jml == 0 maka
+                @]
+                    <li class="list-group-item text-center text-muted py-4">Belum ada tugas.</li>
+                [@agam
+                selainnya
+                    for i = 0 to jml - 1
+                        var item = daftar[i]
+                        var id_item = item["id"]
+                        var judul_item = item["judul"]
+                        var selesai_item = item["selesai"]
+                @]
+                    <li class="list-group-item d-flex align-items-center justify-content-between gap-2">
+                        [@agam jika edit_id == id_item maka @]
+                            <form method="POST" action="/contoh_7/todo.agam" class="d-flex gap-2 w-100">
+                                <input type="hidden" name="_csrf" value="[@= csrf @]">
+                                <input type="hidden" name="aksi" value="ubah">
+                                <input type="hidden" name="id" value="[@= id_item @]">
+                                <input type="text" name="judul" class="form-control form-control-sm" value="[@= judul_item @]" required>
+                                <button type="submit" class="btn btn-success btn-sm">Simpan</button>
+                                <a href="/contoh_7/todo.agam" class="btn btn-secondary btn-sm">Batal</a>
+                            </form>
+                        [@agam selainnya @]
+                            <div class="d-flex align-items-center gap-2">
+                                <form method="POST" action="/contoh_7/todo.agam" class="m-0">
+                                    <input type="hidden" name="_csrf" value="[@= csrf @]">
+                                    <input type="hidden" name="aksi" value="toggle">
+                                    <input type="hidden" name="id" value="[@= id_item @]">
+                                    <button type="submit" class="btn btn-sm [@agam jika selesai_item == 1 maka @]btn-success[@agam selainnya @]btn-outline-secondary[@agam end jika @]">
+                                        [@agam jika selesai_item == 1 maka @]&#10003;[@agam selainnya @]&nbsp;&nbsp;[@agam end jika @]
+                                    </button>
+                                </form>
+                                <span class="[@agam jika selesai_item == 1 maka @]text-decoration-line-through text-muted[@agam end jika @]">[@= judul_item @]</span>
+                            </div>
+                            <div class="d-flex gap-1">
+                                <a href="/contoh_7/todo.agam?edit=[@= id_item @]" class="btn btn-outline-primary btn-sm">Edit</a>
+                                <form method="POST" action="/contoh_7/todo.agam" class="m-0">
+                                    <input type="hidden" name="_csrf" value="[@= csrf @]">
+                                    <input type="hidden" name="aksi" value="hapus">
+                                    <input type="hidden" name="id" value="[@= id_item @]">
+                                    <button type="submit" class="btn btn-outline-danger btn-sm">Hapus</button>
+                                </form>
+                            </div>
+                        [@agam end jika @]
+                    </li>
+                [@agam
+                    next
+                end jika
+                @]
+            </ul>
+        </div>
+    </div>
+</body>
+</html>
