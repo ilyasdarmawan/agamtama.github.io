@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Agamtama Engine 3.6 — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia</title>
-  <meta name="description" content="Agamtama Engine adalah runtime & bahasa skrip web server-side (.agam) berbasis C yang ringan, cepat, dengan sintaks Bahasa Indonesia, SQLite WAL, MySQL, SSE Real-time, dan IoT." />
+  <title>Agamtama Engine 3.6+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia</title>
+  <meta name="description" content="Agamtama Engine adalah runtime & bahasa skrip web server-side (.agam) berbasis C yang ringan, cepat, dengan sintaks Bahasa Indonesia, SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, SMTP Email, Retensi File, dan IoT." />
   <style>
     :root {
       --bg: #070b14;
@@ -136,7 +136,7 @@
     .hero p.lead {
       font-size: clamp(1rem, 2vw, 1.2rem);
       color: var(--muted);
-      max-width: 680px;
+      max-width: 700px;
       margin: 0 auto 36px;
     }
     .hero-actions {
@@ -204,13 +204,15 @@
       padding: 12px 18px;
       background: rgba(255, 255, 255, 0.03);
       border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      gap: 10px;
     }
     .dots { display: flex; gap: 7px; }
     .dots span { width: 11px; height: 11px; border-radius: 50%; display: block; }
     .dots span:nth-child(1) { background: #ef4444; }
     .dots span:nth-child(2) { background: #f59e0b; }
     .dots span:nth-child(3) { background: #10b981; }
-    .tabs { display: flex; gap: 8px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; }
     .tab-btn {
       background: transparent;
       border: 1px solid transparent;
@@ -281,7 +283,7 @@
       border-color: rgba(255, 45, 32, 0.45);
     }
     .feat-icon {
-      width: 42px;
+      width: 46px;
       height: 42px;
       border-radius: 10px;
       background: rgba(255, 45, 32, 0.12);
@@ -291,7 +293,7 @@
       justify-content: center;
       font-family: Consolas, monospace;
       font-weight: 800;
-      font-size: 16px;
+      font-size: 14px;
       margin-bottom: 16px;
     }
     .feat-card h3 { font-size: 17px; margin-bottom: 8px; }
@@ -428,8 +430,8 @@
         <a href="#fitur">Fitur Utama</a>
         <a href="#contoh">Contoh Kode</a>
         <a href="#ai-prompt">AI Assistant</a>
-        <a href="manual_agamtama.html">Manual 3.6</a>
-        <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="nav-cta">Unduh v3.6</a>
+        <a href="manual_agamtama.html">Manual 3.6+</a>
+        <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="nav-cta">Unduh v3.6+</a>
       </nav>
     </div>
   </header>
@@ -440,11 +442,11 @@
       <div class="container">
         <div class="version-pill">
           <span class="version-dot"></span>
-          <span>Rilis Terbaru <strong>Agamtama Runtime v3.6.0</strong> &bull; Bytecode VM Berbasis C</span>
+          <span>Rilis Terbaru <strong>Agamtama Runtime v3.6+</strong> &bull; Bytecode VM, RAG Dual-LLM, Async &amp; SMTP</span>
         </div>
         <h1>Bangun Web Server-Side Cepat dengan <span>Bahasa Indonesia</span></h1>
         <p class="lead">
-          Agamtama adalah bahasa skrip dan web runtime mandiri berarsitektur C yang ringan, dilengkapi SQLite3 WAL, MySQL/MariaDB, Real-time SSE, keamanan PBKDF2 &amp; CSRF bawaan, hingga endpoint IoT siap pakai.
+          Agamtama adalah bahasa skrip dan web runtime mandiri berarsitektur C yang ringan, dilengkapi SQLite3 WAL, MySQL/MariaDB, Async Task non-blocking, Real-time SSE, RAG &amp; Dual-LLM, klien SMTP OpenSSL, keamanan PBKDF2 &amp; CSRF bawaan, hingga endpoint IoT siap pakai.
         </p>
         <div class="hero-actions">
           <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="btn btn-primary">
@@ -456,7 +458,7 @@
           </a>
         </div>
         <div class="sub-meta">
-          Tanpa konfigurasi rumit &bull; Termasuk <code>index.agam</code>, <code>manual_agamtama.html</code> &amp; Admin Database Visual
+          Lintas platform Windows &amp; Linux &bull; Termasuk <code>index.agam</code>, <code>manual_agamtama.html</code> &amp; Admin Database Visual
         </div>
 
         <!-- INTERACTIVE CODE PREVIEW -->
@@ -466,13 +468,15 @@
             <div class="tabs">
               <button class="tab-btn active" onclick="switchTab('tab-web', this)">halo.agam</button>
               <button class="tab-btn" onclick="switchTab('tab-db', this)">database.agam</button>
+              <button class="tab-btn" onclick="switchTab('tab-rag', this)">rag_llm.agam</button>
+              <button class="tab-btn" onclick="switchTab('tab-smtp', this)">smtp_retensi.agam</button>
               <button class="tab-btn" onclick="switchTab('tab-iot', this)">api_iot.agam</button>
             </div>
           </div>
           <div class="code-body">
             <div id="tab-web" class="code-panel active"><pre><span class="tok-com">&lt;!-- Campurkan HTML langsung dengan blok kode [@agam ... @] --&gt;</span>
 <span class="tok-tag">[@agam</span>
-  <span class="tok-kw">let</span> judul = <span class="tok-str">"Selamat Datang di Agamtama 3.6"</span>
+  <span class="tok-kw">let</span> judul = <span class="tok-str">"Selamat Datang di Agamtama 3.6+"</span>
   <span class="tok-kw">var</span> pengguna = <span class="tok-str">""</span>
   <span class="tok-kw">ambil_query</span> <span class="tok-str">"nama"</span> <span class="tok-kw">ke</span> pengguna
 
@@ -487,13 +491,14 @@
             <div id="tab-db" class="code-panel"><pre><span class="tok-tag">[@agam</span>
   <span class="tok-com">// Mendukung SQLite3 (WAL otomatis) &amp; MySQL/MariaDB dengan sintaks seragam</span>
   <span class="tok-kw">db_buka</span> <span class="tok-str">"toko.db"</span>
-  <span class="tok-kw">db_jalan</span> <span class="tok-str">"CREATE TABLE IF NOT EXISTS produk (id TEXT PRIMARY KEY, nama TEXT, harga REAL, dibuat INT)"</span>
+  <span class="tok-kw">db_jalan</span> <span class="tok-str">"CREATE TABLE IF NOT EXISTS produk (id TEXT PRIMARY KEY, nama TEXT, harga INT, dibuat INT)"</span>
 
-  <span class="tok-com">// Transaksi atomik, UUID v4 acak &amp; Prepared Statement anti SQL-Injection</span>
+  <span class="tok-com">// Transaksi atomik, UUID v4 acak, Fixed-Point 64-bit &amp; Prepared Statement</span>
   <span class="tok-kw">let</span> id_baru = <span class="tok-fn">uuid_acak</span>()
-  <span class="tok-kw">let</span> harga_bulat = <span class="tok-fn">bulatkan</span>(650000.456, 2)
+  <span class="tok-kw">let</span> harga_dpp = 650000
+  <span class="tok-kw">let</span> ppn = <span class="tok-fn">fp_persen</span>(harga_dpp, 1100, <span class="tok-str">"half_even"</span>)
   <span class="tok-fn">db_transaksi_mulai</span>()
-  <span class="tok-fn">db_jalan_param</span>(<span class="tok-str">"INSERT INTO produk (id, nama, harga, dibuat) VALUES (?, ?, ?, ?)"</span>, id_baru, <span class="tok-str">"Router WiFi 6"</span>, harga_bulat, <span class="tok-fn">waktu_unix</span>())
+  <span class="tok-fn">db_jalan_param</span>(<span class="tok-str">"INSERT INTO produk (id, nama, harga, dibuat) VALUES (?, ?, ?, ?)"</span>, id_baru, <span class="tok-str">"Router WiFi 6"</span>, harga_dpp + ppn, <span class="tok-fn">waktu_unix</span>())
   <span class="tok-fn">db_transaksi_simpan</span>()
 
   <span class="tok-com">// Ekspor langsung ke JSON API</span>
@@ -502,6 +507,39 @@
 
   <span class="tok-fn">header_http</span>(<span class="tok-str">"Content-Type"</span>, <span class="tok-str">"application/json; charset=utf-8"</span>)
   <span class="tok-kw">respon raw</span> data_json
+<span class="tok-tag">@]</span></pre></div>
+
+            <div id="tab-rag" class="code-panel"><pre><span class="tok-tag">[@agam</span>
+  <span class="tok-com">// RAG lintas file (docs_rag/) &amp; database (dokumen_chunks)</span>
+  <span class="tok-kw">var</span> tanya = <span class="tok-str">""</span>
+  <span class="tok-kw">ambil_query</span> <span class="tok-str">"q"</span> <span class="tok-kw">ke</span> tanya
+
+  <span class="tok-kw">let</span> rag = <span class="tok-fn">ambil_konteks_rag</span>(tanya, <span class="tok-str">""</span>, <span class="tok-str">"docs_rag"</span>, 5, 12000)
+
+  <span class="tok-com">// Mode "auto": coba Ollama lokal dulu, otomatis fallback ke API eksternal</span>
+  <span class="tok-kw">let</span> jawab = <span class="tok-fn">tanya_llm_dual</span>(<span class="tok-str">"auto"</span>, tanya, rag.konteks)
+  <span class="tok-kw">respon json</span> {
+    <span class="tok-str">"ok"</span>: jawab.ok,
+    <span class="tok-str">"mode"</span>: jawab.mode_terpakai,
+    <span class="tok-str">"fallback_dari"</span>: jawab.fallback_dari,
+    <span class="tok-str">"sumber"</span>: rag.sumber,
+    <span class="tok-str">"jawaban"</span>: jawab.teks
+  }
+<span class="tok-tag">@]</span></pre></div>
+
+            <div id="tab-smtp" class="code-panel"><pre><span class="tok-tag">[@agam</span>
+  <span class="tok-com">// 1. Simulasi pembersihan file berpola tanggal YYYYMMDD (dry_run = 1 aman)</span>
+  <span class="tok-kw">let</span> cek = <span class="tok-fn">hapus_file_tgl</span>(<span class="tok-str">"backups"</span>, <span class="tok-str">"backup_"</span>, 20260101, 20260131, 1)
+
+  <span class="tok-com">// 2. Kirim laporan via SMTP STARTTLS (port 587, tls_mode = 1)</span>
+  <span class="tok-kw">let</span> mail = <span class="tok-fn">kirim_email_smtp</span>(
+    <span class="tok-str">"smtp.contoh.com"</span>, 587, <span class="tok-str">"user@contoh.com"</span>, <span class="tok-str">"APP_PASS"</span>,
+    <span class="tok-str">"noreply@contoh.com"</span>, <span class="tok-str">"admin@contoh.com"</span>,
+    <span class="tok-str">"Laporan Retensi File"</span>,
+    <span class="tok-str">"Ditemukan "</span> + <span class="tok-fn">ke_string</span>(cek.jumlah_cocok) + <span class="tok-str">" file kandidat."</span>,
+    1
+  )
+  <span class="tok-kw">respon json</span> {<span class="tok-str">"retensi"</span>: cek, <span class="tok-str">"email"</span>: mail}
 <span class="tok-tag">@]</span></pre></div>
 
             <div id="tab-iot" class="code-panel"><pre><span class="tok-tag">[@agam</span>
@@ -532,13 +570,13 @@
       <div class="container">
         <div class="sec-head">
           <h2>Dirancang untuk Kecepatan &amp; Kesederhanaan</h2>
-          <p>Semua kebutuhan pengembangan web modern sudah tertanam langsung di dalam satu mesin runtime tanpa dependensi berlapis.</p>
+          <p>Semua kebutuhan pengembangan web modern, otomasi server, dan integrasi AI sudah tertanam langsung di dalam satu mesin runtime tanpa dependensi berlapis.</p>
         </div>
         <div class="grid-3">
           <div class="feat-card">
             <div class="feat-icon">C/VM</div>
             <h3>Performa Native Bytecode VM</h3>
-            <p>Dikompilasi langsung ke bytecode internal yang dieksekusi oleh mesin virtual berbasis C. Hemat RAM, startup instan, dan mendukung <em>hot-reload</em> konfigurasi <code>agam.ini</code>.</p>
+            <p>Dikompilasi langsung ke bytecode internal yang dieksekusi oleh mesin virtual berbasis C. Hemat RAM, startup instan, mendukung <em>hot-reload</em> <code>agam.ini</code>, dan lintas platform Windows &amp; Linux.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">ID</div>
@@ -548,22 +586,37 @@
           <div class="feat-card">
             <div class="feat-icon">DB</div>
             <h3>SQLite3 WAL &amp; MySQL/MariaDB</h3>
-            <p>Satu API seragam untuk database lokal berkecepatan tinggi maupun server MySQL/MariaDB, lengkap dengan <em>prepared statement</em> dan transaksi atomik.</p>
+            <p>Satu API seragam untuk database lokal berkecepatan tinggi maupun server MySQL/MariaDB, lengkap dengan <em>prepared statement</em>, integer 64-bit, fixed-point keuangan, dan transaksi atomik.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-icon">RAG</div>
+            <h3>RAG Lintas File/DB &amp; Dual-LLM</h3>
+            <p>Fungsi <code>ambil_konteks_rag()</code> memindai folder <code>docs_rag</code> &amp; tabel <code>dokumen_chunks</code>, dipadukan dengan <code>tanya_llm_dual()</code> untuk AI lokal (Ollama) atau API dengan <em>fallback</em> otomatis.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-icon">SMTP</div>
+            <h3>Klien SMTP &amp; Retensi File Tanggal</h3>
+            <p>Kirim email langsung lewat <code>kirim_email_smtp()</code> (plaintext, STARTTLS 587, SMTPS 465 OpenSSL) dan kelola arsip otomatis memakai <code>hapus_file_tgl()</code> dengan pengaman <code>dry_run</code>.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">SSE</div>
-            <h3>Real-Time Server-Sent Events</h3>
-            <p>Bangun fitur chat, notifikasi langsung, dan pemantau log live tanpa konfigurasi WebSocket tambahan cukup memakai <code>siarkan_event</code> dan <code>EventSource</code>.</p>
+            <h3>Real-Time SSE &amp; Async Task</h3>
+            <p>Bangun chat, notifikasi langsung, dan pemantau log live via <code>siarkan_event</code>, serta jalankan tugas berat non-blocking dengan <code>mulai_tugas()</code>, <code>status_tugas()</code>, dan <code>tunggu_tugas()</code>.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">SEC</div>
             <h3>Keamanan Berlapis Bawaan</h3>
-            <p>Auto-escaping HTML anti-XSS (<code>[@= ... @]</code>), token CSRF otomatis, hash sandi <code>PBKDF2-HMAC-SHA256</code>, perbandingan <em>constant-time</em>, dan dukungan HTTPS/TLS.</p>
+            <p>Auto-escaping HTML anti-XSS (<code>[@= ... @]</code>), token CSRF otomatis, hash sandi <code>PBKDF2-HMAC-SHA256</code>, <code>verifikasi_pass()</code>, <code>batas_laju()</code>, dan dukungan HTTPS/TLS.</p>
           </div>
           <div class="feat-card">
-            <div class="feat-icon">AI+IoT</div>
-            <h3>Siap Kolaborasi LLM &amp; ESP32</h3>
-            <p>Fungsi bawaan <code>tanya_llm()</code> untuk integrasi Gemini/OpenAI, analitik penjualan &amp; RAB/RAP lokal, serta respon JSON hemat byte untuk mikrokontroler IoT.</p>
+            <div class="feat-icon">WIB</div>
+            <h3>Fixed-Point &amp; Waktu Asia/Jakarta</h3>
+            <p>Hitung pajak/margin bebas galat float dengan <code>fp_persen()</code> &amp; <code>fp_kali_bagi()</code>, serta olah jadwal jatuh tempo presisi lewat <code>tgl_wib()</code>, <code>tambah_hari_wib()</code>, dan <code>tambah_bulan_wib()</code>.</p>
+          </div>
+          <div class="feat-card">
+            <div class="feat-icon">IoT</div>
+            <h3>Analitik Lokal &amp; Siap ESP32</h3>
+            <p>Tersedia mesin analitik <code>analitik_rab_rap()</code>, <code>analitik_penjualan()</code>, <code>chatbot_lokal()</code>, serta respon JSON hemat byte untuk mikrokontroler IoT/ESP32.</p>
           </div>
         </div>
       </div>
@@ -604,11 +657,11 @@
       <div class="container">
         <div class="sec-head">
           <h2>Koding Lebih Cepat Bersama AI Assistant</h2>
-          <p>Salin <strong>System Prompt Referensi Agamtama v3.6</strong> di bawah ini dan tempelkan ke ChatGPT, Gemini, atau Claude agar AI dapat menulis kode <code>.agam</code> yang 100% akurat sesuai aturan runtime.</p>
+          <p>Salin <strong>System Prompt Referensi Agamtama v3.6+</strong> di bawah ini dan tempelkan ke ChatGPT, Gemini, atau Claude agar AI dapat menulis kode <code>.agam</code> yang 100% akurat sesuai aturan runtime.</p>
         </div>
         <div class="ai-box">
           <div class="ai-header">
-            <span class="ai-badge">&#10024; System Prompt Resmi Agamtama Runtime v3.6</span>
+            <span class="ai-badge">&#10024; System Prompt Resmi Agamtama Runtime v3.6+</span>
             <button class="copy-btn" id="copyPromptBtn" onclick="copySystemPrompt()">Salin Prompt AI</button>
           </div>
           <pre class="prompt-preview" id="systemPromptText">Kamu adalah asisten pengembang untuk bahasa skrip server-side `.agam` yang dijalankan oleh Agamtama Runtime v3.6+
@@ -751,7 +804,7 @@ Patuhi aturan sintaks dan runtime berikut secara ketat—JANGAN mengarang fitur 
     <!-- BOTTOM CTA -->
     <div class="container">
       <div class="cta-banner">
-        <h2>Siap Mencoba Agamtama Engine 3.6?</h2>
+        <h2>Siap Mencoba Agamtama Engine 3.6+?</h2>
         <p>Unduh paket lengkap beserta dokumentasi referensi dan mulai bangun aplikasi web Anda hari ini.</p>
         <div class="hero-actions" style="margin-bottom: 0;">
           <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="btn btn-primary">
@@ -771,7 +824,7 @@ Patuhi aturan sintaks dan runtime berikut secara ketat—JANGAN mengarang fitur 
         &copy; 2026 <strong>Agamtama Engine</strong> &bull; Dikembangkan oleh <strong>Ilyas Darmawan</strong> (<a href="mailto:ilyas.darmawan@gmail.com">ilyas.darmawan@gmail.com</a>)
       </div>
       <div class="foot-links">
-        <a href="manual_agamtama.html">Manual 3.6</a>
+        <a href="manual_agamtama.html">Manual 3.6+</a>
         <a href="#ai-prompt">AI System Prompt</a>
         <a href="agamtama_v3.zip" download="agamtama_v3.zip">Download ZIP</a>
       </div>
