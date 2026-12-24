@@ -59,7 +59,8 @@ int generate_csprng_hex(size_t nbytes, char *out_hex, size_t cap) {
     unsigned char raw[64];
     if (!out_hex || cap == 0) return 0;
     out_hex[0] = '\0';
-    if (nbytes > sizeof(raw)) nbytes = sizeof(raw);
+    if (nbytes == 0 || nbytes > sizeof(raw)) return 0;
+    if (cap < nbytes * 2 + 1) return 0;
     if (!csprng_bytes(raw, nbytes)) return 0;
     bytes_to_hex(raw, nbytes, out_hex, cap);
     return (out_hex[0] != '\0') ? 1 : 0;
@@ -101,8 +102,6 @@ static int pbkdf2_sha256_derive(const char *password, const unsigned char *salt,
 #endif
 }
 
-/* Format baru: v2$<iterasi>$<salt_hex>$<pbkdf2_hmac_sha256_hex>.
-   Format lama (salt_hex$hash, 100.000 iterasi) tetap dikenali oleh verify_password_pbkdf2. */
 int hash_password_pbkdf2_hex(const char *password, char *out_buf, size_t cap) {
     unsigned char salt[16];
     unsigned char dk[32];
@@ -144,7 +143,6 @@ static int hex_ke_bytes(const char *hex, size_t hex_len, unsigned char *out, siz
     return 1;
 }
 
-/* Return 1 jika password cocok dengan hash tersimpan, 0 jika tidak/format salah. Perbandingan constant-time. */
 int verify_password_pbkdf2(const char *password, const char *stored) {
     unsigned long iter = AGAM_PBKDF2_ITER;
     const char *salt_hex, *dk_sep, *dk_hex;
@@ -173,6 +171,42 @@ int verify_password_pbkdf2(const char *password, const char *stored) {
     return diff == 0 ? 1 : 0;
 }
 
+/* --- ATOMIC FILE WRITE HELPER --- */
+static int tulis_file_atomik(const char *target_path, const char *data, size_t len) {
+    char tmp_path[AGAM_MAX_PATH];
+    char rand_hex[17] = "";
+    FILE *f;
+
+    if (!target_path || !target_path[0]) return 0;
+    if (!generate_csprng_hex(8, rand_hex, sizeof(rand_hex))) {
+        snprintf(rand_hex, sizeof(rand_hex), "%lu", (unsigned long)agam_tick_ms());
+    }
+    snprintf(tmp_path, sizeof(tmp_path), "%s.tmp.%s", target_path, rand_hex);
+
+    f = fopen(tmp_path, "wb");
+    if (!f) return 0;
+    if (len > 0 && fwrite(data, 1, len, f) != len) {
+        fclose(f);
+        remove(tmp_path);
+        return 0;
+    }
+    fflush(f);
+    fclose(f);
+
+#ifdef _WIN32
+    if (!MoveFileExA(tmp_path, target_path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_COPY_ALLOWED)) {
+        remove(tmp_path);
+        return 0;
+    }
+    return 1;
+#else
+    if (rename(tmp_path, target_path) != 0) {
+        remove(tmp_path);
+        return 0;
+    }
+    return 1;
+#endif
+}
 
 /* --- MULTIPART / UPLOAD FILE HELPER --- */
 static void ekstrak_multipart_boundary(const char *req, char *out_boundary, size_t cap) {
@@ -185,18 +219,17 @@ static void ekstrak_multipart_boundary(const char *req, char *out_boundary, size
         const char *line_end = strstr(p, "\r\n");
         if (!line_end) line_end = p + strlen(p);
         if (agam_strnicmp(p, "Content-Type:", 13) == 0) {
-            const char *bpos = strstr(p, "boundary=");
-            if (!bpos) {
-                const char *cur = p;
-                while (cur + 9 < line_end) {
-                    if (agam_strnicmp(cur, "boundary=", 9) == 0) {
-                        bpos = cur;
-                        break;
-                    }
-                    cur++;
+            const char *cur = p + 13;
+            const char *bpos = NULL;
+            while (cur + 9 <= line_end) {
+                if (agam_strnicmp(cur, "boundary=", 9) == 0 &&
+                    (cur == p + 13 || cur[-1] == ';' || cur[-1] == ' ' || cur[-1] == '\t')) {
+                    bpos = cur;
+                    break;
                 }
+                cur++;
             }
-            if (bpos && bpos < line_end) {
+            if (bpos) {
                 const char *vs = bpos + 9;
                 const char *ve;
                 size_t n;
@@ -232,6 +265,40 @@ static const char *mem_find_sub(const char *hay, size_t hay_len, const char *nee
     return NULL;
 }
 
+static int multipart_disp_matches_name(const char *hdr_copy, const char *field_name) {
+    char q_pat[160], u_pat[160];
+    const char *disp = hdr_copy;
+    const char *hit;
+
+    if (!hdr_copy || !field_name || !field_name[0]) return 0;
+    while (*disp) {
+        const char *line_end = strpbrk(disp, "\r\n");
+        size_t llen = line_end ? (size_t)(line_end - disp) : strlen(disp);
+        if (llen >= 20 && agam_strnicmp(disp, "Content-Disposition:", 20) == 0) {
+            char line[512];
+            size_t cpy = (llen < sizeof(line) - 1) ? llen : sizeof(line) - 1;
+            memcpy(line, disp, cpy);
+            line[cpy] = '\0';
+
+            snprintf(q_pat, sizeof(q_pat), "name=\"%s\"", field_name);
+            hit = strstr(line, q_pat);
+            if (hit && (hit == line || hit[-1] == ' ' || hit[-1] == ';' || hit[-1] == '\t')) {
+                return 1;
+            }
+            snprintf(u_pat, sizeof(u_pat), "name=%s", field_name);
+            hit = strstr(line, u_pat);
+            if (hit && (hit == line || hit[-1] == ' ' || hit[-1] == ';' || hit[-1] == '\t')) {
+                char after = hit[strlen(u_pat)];
+                if (after == '\0' || after == ';' || after == ' ' || after == '\t') {
+                    return 1;
+                }
+            }
+        }
+        if (!line_end) break;
+        disp = line_end + ((line_end[0] == '\r' && line_end[1] == '\n') ? 2 : 1);
+    }
+    return 0;
+}
 
 static int validasi_signature_file_upload(const char *filename, const unsigned char *data, size_t len) {
     const char *dot = strrchr(filename ? filename : "", '.');
@@ -287,7 +354,7 @@ static int validasi_signature_file_upload(const char *filename, const unsigned c
                 data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A) ? 1 : 0;
     }
     if (strcmp(ext_low, ".gif") == 0) {
-        return (len >= 6 && memcmp(data, "GIF87a", 6) != 0 ? (memcmp(data, "GIF89a", 6) == 0 ? 1 : 0) : 1);
+        return (len >= 6 && (memcmp(data, "GIF87a", 6) == 0 || memcmp(data, "GIF89a", 6) == 0)) ? 1 : 0;
     }
     if (strcmp(ext_low, ".webp") == 0) {
         return (len >= 12 && memcmp(data, "RIFF", 4) == 0 && memcmp(data + 8, "WEBP", 4) == 0) ? 1 : 0;
@@ -323,8 +390,6 @@ static int validasi_signature_file_upload(const char *filename, const unsigned c
     return 1;
 }
 
-/* Ekstensi yang SELALU ditolak walau tercantum di upload_allowed_ext: bisa dieksekusi
-   browser/server dari origin yang sama (stored XSS atau eksekusi kode). */
 static int ekstensi_upload_berbahaya(const char *ext_low) {
     static const char *deny[] = {
         ".html", ".htm", ".xhtml", ".shtml", ".svg", ".svgz", ".js", ".mjs", ".xml", ".xsl", ".xslt",
@@ -441,14 +506,9 @@ static int cari_field_multipart_value(const char *body, int body_len, const char
             char *hdr_copy = (char *)malloc(hlen + 1);
             int matched = 0;
             if (hdr_copy) {
-                char q_pat[160], u_pat[160];
                 memcpy(hdr_copy, part_start, hlen);
                 hdr_copy[hlen] = '\0';
-                snprintf(q_pat, sizeof(q_pat), "name=\"%s\"", field_name);
-                snprintf(u_pat, sizeof(u_pat), "name=%s", field_name);
-                if (strstr(hdr_copy, q_pat) != NULL || strstr(hdr_copy, u_pat) != NULL) {
-                    matched = 1;
-                }
+                matched = multipart_disp_matches_name(hdr_copy, field_name);
                 free(hdr_copy);
             }
 
@@ -535,36 +595,11 @@ AgamValue *proses_ambil_file_helper(AgamContext *ctx, const char *field_name, in
             int is_target = 0;
 
             if (hdr_copy) {
-                char q_pat[160], u_pat[160];
                 char *fn_pos;
                 memcpy(hdr_copy, part_start, hlen);
                 hdr_copy[hlen] = '\0';
-                {
-                    const char *target_fn = (field_name && field_name[0]) ? field_name : "foto";
-                    char *disp = strstr(hdr_copy, "Content-Disposition:");
-                    if (!disp) disp = strstr(hdr_copy, "content-disposition:");
-                    if (disp) {
-                        char *disp_end = strpbrk(disp, "\r\n");
-                        char saved_ch = disp_end ? *disp_end : '\0';
-                        char *hit;
-                        if (disp_end) *disp_end = '\0';
-                        snprintf(q_pat, sizeof(q_pat), "name=\"%s\"", target_fn);
-                        snprintf(u_pat, sizeof(u_pat), "name=%s", target_fn);
-                        hit = strstr(disp, q_pat);
-                        if (hit && (hit == disp || *(hit - 1) == ' ' || *(hit - 1) == ';' || *(hit - 1) == '\t')) {
-                            is_target = 1;
-                        } else {
-                            hit = strstr(disp, u_pat);
-                            if (hit && (hit == disp || *(hit - 1) == ' ' || *(hit - 1) == ';' || *(hit - 1) == '\t')) {
-                                char after = hit[strlen(u_pat)];
-                                if (after == '\0' || after == ';' || after == ' ' || after == '\t') {
-                                    is_target = 1;
-                                }
-                            }
-                        }
-                        if (disp_end) *disp_end = saved_ch;
-                    }
-                }
+                is_target = multipart_disp_matches_name(hdr_copy, (field_name && field_name[0]) ? field_name : "foto");
+
                 fn_pos = strstr(hdr_copy, "filename=\"");
                 if (fn_pos) {
                     const char *fs = fn_pos + 10;
@@ -599,7 +634,6 @@ AgamValue *proses_ambil_file_helper(AgamContext *ctx, const char *field_name, in
                 char final_name[300];
                 char rel_path[420];
                 char resolved_save[AGAM_MAX_PATH];
-                FILE *wf;
 
                 found_file = 1;
                 if (data_end >= val_start + 2 && data_end[-2] == '\r' && data_end[-1] == '\n') data_end -= 2;
@@ -643,22 +677,13 @@ AgamValue *proses_ambil_file_helper(AgamContext *ctx, const char *field_name, in
 
                     if (!path_aman_di_dalam_root(final_name, cfg.upload_dir, resolved_save, sizeof(resolved_save))) {
                         snprintf(ctx->upload_status, sizeof(ctx->upload_status), "Path tujuan upload tidak aman");
+                    } else if (!tulis_file_atomik(resolved_save, val_start, data_len)) {
+                        snprintf(ctx->upload_status, sizeof(ctx->upload_status), "Gagal menulis file di folder %s", cfg.upload_dir);
                     } else {
-                        wf = fopen(resolved_save, "wb");
-                        if (!wf) {
-                            snprintf(ctx->upload_status, sizeof(ctx->upload_status), "Gagal membuat file di folder %s", cfg.upload_dir);
-                        } else {
-                            size_t written = fwrite(val_start, 1, data_len, wf);
-                            fclose(wf);
-                            if (written != data_len) {
-                                snprintf(ctx->upload_status, sizeof(ctx->upload_status), "Gagal menulis seluruh isi file");
-                            } else {
-                                ctx->upload_ok = 1;
-                                snprintf(ctx->uploaded_file, sizeof(ctx->uploaded_file), "%s", final_name);
-                                snprintf(ctx->uploaded_path, sizeof(ctx->uploaded_path), "%s", rel_path);
-                                snprintf(ctx->upload_status, sizeof(ctx->upload_status), "OK");
-                            }
-                        }
+                        ctx->upload_ok = 1;
+                        snprintf(ctx->uploaded_file, sizeof(ctx->uploaded_file), "%s", final_name);
+                        snprintf(ctx->uploaded_path, sizeof(ctx->uploaded_path), "%s", rel_path);
+                        snprintf(ctx->upload_status, sizeof(ctx->upload_status), "OK");
                     }
                 }
                 break;
@@ -678,7 +703,6 @@ AgamValue *proses_ambil_file_helper(AgamContext *ctx, const char *field_name, in
     map_set(ar, res_map, "info", val_new_str(ar, ctx->upload_status));
     return res_map;
 }
-
 
 /* --- PARSER QUERY, POST, HEADER, COOKIE, SESSION & CSRF --- */
 static int hex_val(char c) {
@@ -855,14 +879,11 @@ static void ambil_cookie_val(const char *req, const char *key, char *out, size_t
 
 static void sentuh_session_sid_locked(const char *sid) {
     char tfile[256];
-    FILE *tf;
+    char buf[64];
     if (!sid || sid[0] == '\0') return;
     snprintf(tfile, sizeof(tfile), "%s/%s_meta.sess", AGAM_SESSION_DIR, sid);
-    tf = fopen(tfile, "wb");
-    if (tf) {
-        fprintf(tf, "%lu", (unsigned long)agam_tick_ms());
-        fclose(tf);
-    }
+    snprintf(buf, sizeof(buf), "%lu", (unsigned long)agam_tick_ms());
+    tulis_file_atomik(tfile, buf, strlen(buf));
 }
 
 static int file_session_kedaluwarsa(const char *filepath, int ttl_sec) {
@@ -897,7 +918,6 @@ static int file_session_kedaluwarsa(const char *filepath, int ttl_sec) {
 #endif
 }
 
-/* Cocokkan "<sid>_*.sess" tanpa wildcard OS. */
 static int nama_sess_cocok_sid(const char *name, const char *sid) {
     size_t sl = strlen(sid), nl = strlen(name);
     if (nl <= sl + 1 + 5) return 0;
@@ -985,8 +1005,6 @@ void pastikan_session_aktif(AgamContext *ctx) {
     }
 
     if (need_new_session) {
-        /* batasi pembuatan sesi baru per IP agar tidak bisa dipakai menghabiskan disk/inode.
-           IP loopback (proxy tanpa X-Real-IP) dikecualikan agar seluruh situs tidak berbagi satu kuota. */
         if (cfg.max_new_sessions_per_min > 0 && ctx->client_ip[0] != '\0' &&
             strncmp(ctx->client_ip, "127.", 4) != 0 && strcmp(ctx->client_ip, "::1") != 0) {
             char rk[96];
@@ -1010,18 +1028,13 @@ void pastikan_session_aktif(AgamContext *ctx) {
     sentuh_session_sid_locked(ctx->session_id);
 
     if (ctx->csrf_token[0] == '\0') {
-        FILE *cf;
         if (!generate_csprng_hex(32, ctx->csrf_token, sizeof(ctx->csrf_token))) {
             agam_mutex_unlock(&g_session_lock);
             set_script_error(ctx, 1, "gagal membangkitkan token CSRF");
             return;
         }
         snprintf(csrf_file, sizeof(csrf_file), "%s/%s_csrf.sess", AGAM_SESSION_DIR, ctx->session_id);
-        cf = fopen(csrf_file, "wb");
-        if (cf) {
-            fwrite(ctx->csrf_token, 1, strlen(ctx->csrf_token), cf);
-            fclose(cf);
-        }
+        tulis_file_atomik(csrf_file, ctx->csrf_token, strlen(ctx->csrf_token));
     }
     agam_mutex_unlock(&g_session_lock);
 }
@@ -1033,16 +1046,12 @@ int validasi_csrf_request(AgamContext *ctx) {
     if (sent_tok[0] == '\0') {
         ambil_form_str_ctx(ctx, "_csrf", sent_tok, sizeof(sent_tok));
     }
-    if (sent_tok[0] == '\0') {
-        ambil_query_str(ctx->req_buf, "_csrf", sent_tok, sizeof(sent_tok));
-    }
     if (sent_tok[0] == '\0' || ctx->csrf_token[0] == '\0') return 0;
     return constant_time_streq(sent_tok, ctx->csrf_token);
 }
 
 void session_set_helper(AgamContext *ctx, const char *key, const char *val, int line) {
     char safe_key[64], sfile[256];
-    FILE *f;
     size_t i = 0, o = 0;
     if (!key || key[0] == '\0') {
         set_script_error(ctx, line, "nama key session kosong");
@@ -1061,11 +1070,7 @@ void session_set_helper(AgamContext *ctx, const char *key, const char *val, int 
     }
     snprintf(sfile, sizeof(sfile), "%s/%s_%s.sess", AGAM_SESSION_DIR, ctx->session_id, safe_key);
     agam_mutex_lock(&g_session_lock);
-    f = fopen(sfile, "wb");
-    if (f) {
-        if (val) fwrite(val, 1, strlen(val), f);
-        fclose(f);
-    }
+    tulis_file_atomik(sfile, val ? val : "", val ? strlen(val) : 0);
     sentuh_session_sid_locked(ctx->session_id);
     agam_mutex_unlock(&g_session_lock);
 }
@@ -1094,7 +1099,6 @@ void session_get_helper(AgamContext *ctx, const char *key, char *out, size_t cap
     }
     agam_mutex_unlock(&g_session_lock);
 }
-
 
 void session_clear_all_helper(AgamContext *ctx) {
     const char *sec_flag = (ctx && ctx->is_https_proxy) ? "; Secure" : "";
@@ -1193,13 +1197,8 @@ void session_regenerasi_helper(AgamContext *ctx, int line) {
 
     {
         char csrf_file[256];
-        FILE *cf;
         snprintf(csrf_file, sizeof(csrf_file), "%s/%s_csrf.sess", AGAM_SESSION_DIR, new_sid);
-        cf = fopen(csrf_file, "wb");
-        if (cf) {
-            fwrite(new_csrf, 1, strlen(new_csrf), cf);
-            fclose(cf);
-        }
+        tulis_file_atomik(csrf_file, new_csrf, strlen(new_csrf));
     }
     sentuh_session_sid_locked(new_sid);
     agam_mutex_unlock(&g_session_lock);
@@ -1208,7 +1207,6 @@ void session_regenerasi_helper(AgamContext *ctx, int line) {
     snprintf(hdr, sizeof(hdr), "Set-Cookie: AGAM_SESSID=%s; Path=/; HttpOnly; SameSite=Lax%s\r\n", new_sid, sec_flag);
     append_str(ctx->set_cookie_header, sizeof(ctx->set_cookie_header), hdr);
 }
-
 
 #undef ambil_cookie_val
 

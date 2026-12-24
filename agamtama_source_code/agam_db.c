@@ -1,14 +1,23 @@
 #include "agam_db.h"
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
 
 /* --- SINKRONISASI TULIS SQLITE (SINGLE-WRITER SAFE) --- */
 static AgamMutex g_sqlite_write_lock;
-static volatile long g_sqlite_write_lock_inited = 0;
+static volatile long g_sqlite_write_lock_state = 0; /* 0 = belum, 1 = sedang init, 2 = siap */
 
 static void agam_db_ensure_locks(void) {
-    if (agam_atomic_inc32(&g_sqlite_write_lock_inited) == 1) {
+    if (g_sqlite_write_lock_state == 2) return;
+    if (agam_atomic_inc32(&g_sqlite_write_lock_state) == 1) {
         agam_mutex_init(&g_sqlite_write_lock);
+        g_sqlite_write_lock_state = 2;
     } else {
-        while (!g_sqlite_write_lock_inited) { agam_sleep_ms(1); }
+        int spins = 0;
+        while (g_sqlite_write_lock_state != 2 && spins < 5000) {
+            agam_sleep_ms(1);
+            spins++;
+        }
     }
 }
 
@@ -17,8 +26,19 @@ static int agam_sql_is_read_only(const char *sql) {
     while (p && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n' || *p == '(')) p++;
     if (!p || !*p) return 0;
     if (agam_strnicmp(p, "SELECT", 6) == 0) return 1;
-    if (agam_strnicmp(p, "PRAGMA", 6) == 0 && strchr(p, '=') == NULL) return 1;
+    if (agam_strnicmp(p, "WITH", 4) == 0) return 1;
     if (agam_strnicmp(p, "EXPLAIN", 7) == 0) return 1;
+    if (agam_strnicmp(p, "PRAGMA", 6) == 0 && strchr(p, '=') == NULL) {
+        const char *q = p + 6;
+        while (*q == ' ' || *q == '\t') q++;
+        if (agam_strnicmp(q, "table_info", 10) == 0 ||
+            agam_strnicmp(q, "index_list", 10) == 0 ||
+            agam_strnicmp(q, "database_list", 13) == 0 ||
+            agam_strnicmp(q, "journal_mode", 12) == 0 ||
+            agam_strnicmp(q, "busy_timeout", 12) == 0) {
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -250,99 +270,86 @@ static int bind_sqlite_params(AgamContext *ctx, sqlite3_stmt *stmt, AgamValue **
 }
 
 #ifdef AGAM_ENABLE_MYSQL
-static char *mysql_build_bound_sql(AgamContext *ctx, const char *sql, AgamValue **params, int param_count, int line) {
-    AgamArena *ar = &ctx->arena;
-    size_t cap = strlen(sql) + 256;
-    size_t len = 0;
-    char *out = (char *)malloc(cap);
-    const char *p = sql;
-    int p_idx = 0;
-    int in_sq = 0, in_dq = 0;
+typedef struct {
+    MYSQL_BIND *binds;
+    long long *i_vals;
+    double *f_vals;
+    char **s_vals;
+    unsigned long *s_lens;
+    my_bool *is_null;
+    int count;
+} AgamMysqlBindPack;
 
-    if (!out) {
-        set_script_error(ctx, line, "memori habis saat menyusun kueri MySQL");
-        return NULL;
+static void mysql_bind_pack_free(AgamMysqlBindPack *p) {
+    int i;
+    if (!p) return;
+    if (p->s_vals) {
+        for (i = 0; i < p->count; i++) free(p->s_vals[i]);
+        free(p->s_vals);
+    }
+    free(p->binds);
+    free(p->i_vals);
+    free(p->f_vals);
+    free(p->s_lens);
+    free(p->is_null);
+    memset(p, 0, sizeof(*p));
+}
+
+static int mysql_bind_pack_init(AgamContext *ctx, AgamMysqlBindPack *p, AgamValue **params, int param_count, int line) {
+    int i;
+    memset(p, 0, sizeof(*p));
+    if (param_count <= 0) return 1;
+
+    p->count = param_count;
+    p->binds = (MYSQL_BIND *)calloc((size_t)param_count, sizeof(MYSQL_BIND));
+    p->i_vals = (long long *)calloc((size_t)param_count, sizeof(long long));
+    p->f_vals = (double *)calloc((size_t)param_count, sizeof(double));
+    p->s_vals = (char **)calloc((size_t)param_count, sizeof(char *));
+    p->s_lens = (unsigned long *)calloc((size_t)param_count, sizeof(unsigned long));
+    p->is_null = (my_bool *)calloc((size_t)param_count, sizeof(my_bool));
+    if (!p->binds || !p->i_vals || !p->f_vals || !p->s_vals || !p->s_lens || !p->is_null) {
+        mysql_bind_pack_free(p);
+        set_script_error(ctx, line, "memori habis saat menyiapkan parameter MySQL");
+        return 0;
     }
 
-    while (*p) {
-        char ch = *p;
-        if (ch == '\\' && (in_sq || in_dq) && p[1] != '\0') {
-            if (len + 4 >= cap) { cap *= 2; out = (char *)realloc(out, cap); if (!out) return NULL; }
-            out[len++] = *p++;
-            out[len++] = *p++;
-            continue;
-        }
-        if (ch == '\'' && !in_dq) in_sq = !in_sq;
-        else if (ch == '"' && !in_sq) in_dq = !in_dq;
-
-        if (ch == '?' && !in_sq && !in_dq) {
-            AgamValue *v;
-            if (p_idx >= param_count) {
-                free(out);
-                set_script_error(ctx, line, "jumlah parameter kueri MySQL kurang dari placeholder '?'");
-                return NULL;
-            }
-            v = params[p_idx++];
-            if (!v || v->kind == VAL_NIL) {
-                const char *lit = "NULL";
-                size_t l = 4;
-                if (len + l + 4 >= cap) { cap = cap * 2 + l + 64; out = (char *)realloc(out, cap); if (!out) return NULL; }
-                memcpy(out + len, lit, l);
-                len += l;
-            } else if (v->kind == VAL_INT) {
-                char num[64];
-                size_t l;
-                snprintf(num, sizeof(num), "%lld", (long long)v->as.i_val);
-                l = strlen(num);
-                if (len + l + 4 >= cap) { cap = cap * 2 + l + 64; out = (char *)realloc(out, cap); if (!out) return NULL; }
-                memcpy(out + len, num, l);
-                len += l;
-            } else if (v->kind == VAL_FLOAT) {
-                char num[64];
-                size_t l;
-                format_float_clean(v->as.f_val, num, sizeof(num));
-                l = strlen(num);
-                if (len + l + 4 >= cap) { cap = cap * 2 + l + 64; out = (char *)realloc(out, cap); if (!out) return NULL; }
-                memcpy(out + len, num, l);
-                len += l;
-            } else {
-                const char *s = val_to_cstr_arena(ar, v);
-                size_t slen = strlen(s);
-                char *esc = (char *)malloc(slen * 2 + 1);
-                unsigned long elen;
-                if (!esc) {
-                    free(out);
-                    set_script_error(ctx, line, "memori habis saat escape string MySQL");
-                    return NULL;
-                }
-                elen = mysql_real_escape_string(ctx->mysql_conn, esc, s, (unsigned long)slen);
-                if (len + elen + 8 >= cap) {
-                    cap = cap * 2 + elen + 128;
-                    out = (char *)realloc(out, cap);
-                    if (!out) { free(esc); return NULL; }
-                }
-                out[len++] = '\'';
-                memcpy(out + len, esc, elen);
-                len += elen;
-                out[len++] = '\'';
-                free(esc);
-            }
-            p++;
+    for (i = 0; i < param_count; i++) {
+        AgamValue *v = params[i];
+        MYSQL_BIND *b = &p->binds[i];
+        if (!v || v->kind == VAL_NIL) {
+            p->is_null[i] = 1;
+            b->buffer_type = MYSQL_TYPE_NULL;
+            b->is_null = &p->is_null[i];
+        } else if (v->kind == VAL_INT) {
+            p->i_vals[i] = (long long)v->as.i_val;
+            b->buffer_type = MYSQL_TYPE_LONGLONG;
+            b->buffer = &p->i_vals[i];
+            b->is_null = &p->is_null[i];
+        } else if (v->kind == VAL_FLOAT) {
+            p->f_vals[i] = v->as.f_val;
+            b->buffer_type = MYSQL_TYPE_DOUBLE;
+            b->buffer = &p->f_vals[i];
+            b->is_null = &p->is_null[i];
         } else {
-            if (len + 4 >= cap) {
-                cap *= 2;
-                out = (char *)realloc(out, cap);
-                if (!out) return NULL;
+            const char *s = val_to_cstr_arena(&ctx->arena, v);
+            size_t slen = strlen(s);
+            char *copy = (char *)malloc(slen + 1);
+            if (!copy) {
+                mysql_bind_pack_free(p);
+                set_script_error(ctx, line, "memori habis saat menyalin parameter string MySQL");
+                return 0;
             }
-            out[len++] = *p++;
+            memcpy(copy, s, slen + 1);
+            p->s_vals[i] = copy;
+            p->s_lens[i] = (unsigned long)slen;
+            b->buffer_type = MYSQL_TYPE_STRING;
+            b->buffer = copy;
+            b->buffer_length = (unsigned long)slen;
+            b->length = &p->s_lens[i];
+            b->is_null = &p->is_null[i];
         }
     }
-    out[len] = '\0';
-    {
-        char *res = arena_strdup(ar, out);
-        free(out);
-        return res;
-    }
+    return 1;
 }
 
 static int mysql_field_is_numeric(enum enum_field_types t) {
@@ -362,6 +369,116 @@ static int mysql_field_is_numeric(enum enum_field_types t) {
         default:
             return 0;
     }
+}
+
+typedef struct {
+    MYSQL_BIND *binds;
+    char **bufs;
+    unsigned long *caps;
+    unsigned long *lens;
+    my_bool *is_null;
+    my_bool *err_flags;
+    int ncols;
+} AgamMysqlResultPack;
+
+static void mysql_result_pack_free(AgamMysqlResultPack *rp) {
+    int i;
+    if (!rp) return;
+    if (rp->bufs) {
+        for (i = 0; i < rp->ncols; i++) free(rp->bufs[i]);
+        free(rp->bufs);
+    }
+    free(rp->binds);
+    free(rp->caps);
+    free(rp->lens);
+    free(rp->is_null);
+    free(rp->err_flags);
+    memset(rp, 0, sizeof(*rp));
+}
+
+static int mysql_result_pack_init(MYSQL_STMT *stmt, MYSQL_RES *meta, AgamMysqlResultPack *rp, unsigned long initial_cap) {
+    int i, ncols = (int)mysql_num_fields(meta);
+    MYSQL_FIELD *fields = mysql_fetch_fields(meta);
+    memset(rp, 0, sizeof(*rp));
+    if (ncols <= 0) return 1;
+
+    rp->ncols = ncols;
+    rp->binds = (MYSQL_BIND *)calloc((size_t)ncols, sizeof(MYSQL_BIND));
+    rp->bufs = (char **)calloc((size_t)ncols, sizeof(char *));
+    rp->caps = (unsigned long *)calloc((size_t)ncols, sizeof(unsigned long));
+    rp->lens = (unsigned long *)calloc((size_t)ncols, sizeof(unsigned long));
+    rp->is_null = (my_bool *)calloc((size_t)ncols, sizeof(my_bool));
+    rp->err_flags = (my_bool *)calloc((size_t)ncols, sizeof(my_bool));
+    if (!rp->binds || !rp->bufs || !rp->caps || !rp->lens || !rp->is_null || !rp->err_flags) {
+        mysql_result_pack_free(rp);
+        return 0;
+    }
+
+    for (i = 0; i < ncols; i++) {
+        unsigned long want = initial_cap;
+        if (fields && fields[i].length > 0 && fields[i].length < (1024u * 1024u)) {
+            if (fields[i].length + 1 > want) want = fields[i].length + 1;
+        }
+        if (want > 4u * 1024u * 1024u) want = 4u * 1024u * 1024u;
+        rp->bufs[i] = (char *)malloc(want);
+        if (!rp->bufs[i]) {
+            mysql_result_pack_free(rp);
+            return 0;
+        }
+        rp->caps[i] = want;
+        rp->binds[i].buffer_type = MYSQL_TYPE_STRING;
+        rp->binds[i].buffer = rp->bufs[i];
+        rp->binds[i].buffer_length = want - 1;
+        rp->binds[i].length = &rp->lens[i];
+        rp->binds[i].is_null = &rp->is_null[i];
+        rp->binds[i].error = &rp->err_flags[i];
+    }
+
+    if (mysql_stmt_bind_result(stmt, rp->binds) != 0) {
+        mysql_result_pack_free(rp);
+        return 0;
+    }
+    return 1;
+}
+
+static int mysql_stmt_fetch_row_safe(MYSQL_STMT *stmt, AgamMysqlResultPack *rp) {
+    int fstat = mysql_stmt_fetch(stmt);
+    if (fstat == MYSQL_NO_DATA) return 1;
+    if (fstat == 1) return -1;
+
+    if (fstat == MYSQL_DATA_TRUNCATED) {
+        int i, resized = 0;
+        for (i = 0; i < rp->ncols; i++) {
+            if (!rp->is_null[i] && (rp->err_flags[i] || rp->lens[i] >= rp->caps[i])) {
+                unsigned long need = rp->lens[i] + 1;
+                char *grown;
+                if (need > 64u * 1024u * 1024u) return -1;
+                grown = (char *)realloc(rp->bufs[i], need);
+                if (!grown) return -1;
+                rp->bufs[i] = grown;
+                rp->caps[i] = need;
+                rp->binds[i].buffer = rp->bufs[i];
+                rp->binds[i].buffer_length = need - 1;
+                resized = 1;
+            }
+        }
+        if (resized && mysql_stmt_bind_result(stmt, rp->binds) == 0) {
+            unsigned long offset = 0;
+            int col;
+            for (col = 0; col < rp->ncols; col++) {
+                if (!rp->is_null[col] && rp->err_flags[col]) {
+                    unsigned long cur_cap = rp->caps[col];
+                    offset = (cur_cap > 1) ? (cur_cap - 1) : 0;
+                    if (mysql_stmt_fetch_column(stmt, &rp->binds[col], (unsigned int)col, offset) != 0) {
+                        return -1;
+                    }
+                }
+            }
+            return 0;
+        }
+        return -1;
+    }
+    return 0;
 }
 #endif
 
@@ -403,7 +520,7 @@ void mysql_buka_helper(AgamContext *ctx, const char *host, int port, const char 
     mysql_options(ctx->mysql_conn, MYSQL_SET_CHARSET_NAME, "utf8mb4");
 #ifdef MYSQL_OPT_RECONNECT
     {
-        my_bool recon = 1;
+        my_bool recon = 0;
         mysql_options(ctx->mysql_conn, MYSQL_OPT_RECONNECT, &recon);
     }
 #endif
@@ -411,12 +528,6 @@ void mysql_buka_helper(AgamContext *ctx, const char *host, int port, const char 
     {
         int ssl_mode = cfg.mysql_ssl_disabled ? 1 : 2;
         mysql_options(ctx->mysql_conn, MYSQL_OPT_SSL_MODE, &ssl_mode);
-    }
-#endif
-#ifdef MYSQL_OPT_SSL_ENFORCE
-    {
-        my_bool ssl_enforce = 0;
-        mysql_options(ctx->mysql_conn, MYSQL_OPT_SSL_ENFORCE, &ssl_enforce);
     }
 #endif
 
@@ -525,14 +636,12 @@ void db_buka_helper(AgamContext *ctx, const char *path, int line) {
     } else {
         ctx->db_driver = AGAM_DB_SQLITE;
         sqlite3_busy_timeout(ctx->db, cfg.db_busy_timeout_ms > 0 ? cfg.db_busy_timeout_ms : 5000);
-        agam_mutex_lock(&g_sqlite_write_lock);
         sqlite3_exec(ctx->db,
             "PRAGMA journal_mode = WAL;"
             "PRAGMA synchronous = NORMAL;"
             "PRAGMA temp_store = MEMORY;"
             "PRAGMA cache_size = -16384;",
             NULL, NULL, NULL);
-        agam_mutex_unlock(&g_sqlite_write_lock);
     }
 }
 
@@ -669,9 +778,74 @@ void db_jalan_param_helper(AgamContext *ctx, const char *sql, AgamValue **params
     }
 #ifdef AGAM_ENABLE_MYSQL
     if (ctx->db_driver == AGAM_DB_MYSQL) {
-        char *bound_sql = mysql_build_bound_sql(ctx, sql, params, param_count, line);
-        if (!bound_sql) return;
-        db_jalan_helper(ctx, bound_sql, line);
+        MYSQL_STMT *stmt = mysql_stmt_init(ctx->mysql_conn);
+        AgamMysqlBindPack pack;
+        if (!stmt) {
+            set_script_error(ctx, line, "gagal inisialisasi MYSQL_STMT");
+            return;
+        }
+        if (mysql_stmt_prepare(stmt, sql, (unsigned long)strlen(sql)) != 0) {
+            char buf[384];
+            snprintf(buf, sizeof(buf), "MySQL stmt prepare error: %s", mysql_stmt_error(stmt));
+            mysql_stmt_close(stmt);
+            set_script_error(ctx, line, buf);
+            return;
+        }
+        if ((int)mysql_stmt_param_count(stmt) != param_count) {
+            mysql_stmt_close(stmt);
+            set_script_error(ctx, line, "jumlah parameter kueri MySQL tidak sesuai dengan placeholder '?'");
+            return;
+        }
+        if (!mysql_bind_pack_init(ctx, &pack, params, param_count, line)) {
+            mysql_stmt_close(stmt);
+            return;
+        }
+        if (param_count > 0 && mysql_stmt_bind_param(stmt, pack.binds) != 0) {
+            char buf[384];
+            snprintf(buf, sizeof(buf), "MySQL bind error: %s", mysql_stmt_error(stmt));
+            mysql_bind_pack_free(&pack);
+            mysql_stmt_close(stmt);
+            set_script_error(ctx, line, buf);
+            return;
+        }
+        if (mysql_stmt_execute(stmt) != 0) {
+            char buf[384];
+            snprintf(buf, sizeof(buf), "MySQL execute error: %s", mysql_stmt_error(stmt));
+            mysql_bind_pack_free(&pack);
+            mysql_stmt_close(stmt);
+            set_script_error(ctx, line, buf);
+            return;
+        }
+        {
+            MYSQL_RES *meta = mysql_stmt_result_metadata(stmt);
+            if (meta) {
+                AgamMysqlResultPack rp;
+                if (mysql_result_pack_init(stmt, meta, &rp, 4096) && mysql_stmt_store_result(stmt) == 0) {
+                    for (;;) {
+                        int fr = mysql_stmt_fetch_row_safe(stmt, &rp);
+                        int i;
+                        if (fr == 1) break;
+                        if (fr < 0) {
+                            set_script_error(ctx, line, "gagal mengambil baris hasil MYSQL_STMT (buffer/truncation)");
+                            break;
+                        }
+                        tambah_html(ctx, "<tr>");
+                        for (i = 0; i < rp.ncols; i++) {
+                            const char *raw_v = rp.is_null[i] ? "" : rp.bufs[i];
+                            char *safe_cell = escape_html_arena(&ctx->arena, raw_v);
+                            tambah_html(ctx, "<td>");
+                            tambah_html(ctx, safe_cell);
+                            tambah_html(ctx, "</td>");
+                        }
+                        tambah_html(ctx, "</tr>\n");
+                    }
+                }
+                mysql_result_pack_free(&rp);
+                mysql_free_result(meta);
+            }
+        }
+        mysql_bind_pack_free(&pack);
+        mysql_stmt_close(stmt);
     }
 #endif
 }
@@ -715,6 +889,7 @@ void db_kueri_helper(AgamContext *ctx, const char *qname, const char *sql, int l
             cur->my_res = NULL;
             cur->my_num_fields = 0;
             cur->done = 1;
+            cur->active = 0;
             return;
         }
         cur->my_res = res;
@@ -753,9 +928,55 @@ void db_kueri_param_helper(AgamContext *ctx, const char *qname, const char *sql,
     }
 #ifdef AGAM_ENABLE_MYSQL
     if (ctx->db_driver == AGAM_DB_MYSQL) {
-        char *bound_sql = mysql_build_bound_sql(ctx, sql, params, param_count, line);
-        if (!bound_sql) return;
-        db_kueri_helper(ctx, qname, bound_sql, line);
+        if (param_count == 0) {
+            db_kueri_helper(ctx, qname, sql, line);
+            return;
+        }
+        {
+            /* Validasi prepare + bind + execute lewat MYSQL_STMT agar parameter terverifikasi aman;
+             * AgamDbCursor pada header belum menyimpan MYSQL_STMT untuk iterasi baris per baris. */
+            MYSQL_STMT *stmt = mysql_stmt_init(ctx->mysql_conn);
+            AgamMysqlBindPack pack;
+            if (!stmt) {
+                set_script_error(ctx, line, "gagal inisialisasi MYSQL_STMT");
+                return;
+            }
+            if (mysql_stmt_prepare(stmt, sql, (unsigned long)strlen(sql)) != 0) {
+                char buf[384];
+                snprintf(buf, sizeof(buf), "MySQL stmt prepare error: %s", mysql_stmt_error(stmt));
+                mysql_stmt_close(stmt);
+                set_script_error(ctx, line, buf);
+                return;
+            }
+            if ((int)mysql_stmt_param_count(stmt) != param_count) {
+                mysql_stmt_close(stmt);
+                set_script_error(ctx, line, "jumlah parameter kueri MySQL tidak sesuai dengan placeholder '?'");
+                return;
+            }
+            if (!mysql_bind_pack_init(ctx, &pack, params, param_count, line)) {
+                mysql_stmt_close(stmt);
+                return;
+            }
+            if (mysql_stmt_bind_param(stmt, pack.binds) != 0) {
+                char buf[384];
+                snprintf(buf, sizeof(buf), "MySQL bind error: %s", mysql_stmt_error(stmt));
+                mysql_bind_pack_free(&pack);
+                mysql_stmt_close(stmt);
+                set_script_error(ctx, line, buf);
+                return;
+            }
+            if (mysql_stmt_execute(stmt) != 0) {
+                char buf[384];
+                snprintf(buf, sizeof(buf), "MySQL execute error: %s", mysql_stmt_error(stmt));
+                mysql_bind_pack_free(&pack);
+                mysql_stmt_close(stmt);
+                set_script_error(ctx, line, buf);
+                return;
+            }
+            mysql_bind_pack_free(&pack);
+            mysql_stmt_close(stmt);
+            set_script_error(ctx, line, "db_kueri_param untuk MySQL belum mendukung iterasi cursor stmt; gunakan db_semua_json");
+        }
     }
 #endif
 }
@@ -887,42 +1108,84 @@ char *db_semua_json_arena(AgamContext *ctx, const char *sql, AgamValue **params,
 
 #ifdef AGAM_ENABLE_MYSQL
     if (ctx->db_driver == AGAM_DB_MYSQL) {
-        const char *exec_sql = sql;
-        MYSQL_RES *res;
+        MYSQL_STMT *stmt = mysql_stmt_init(ctx->mysql_conn);
+        AgamMysqlBindPack pack;
+        AgamMysqlResultPack rp;
+        MYSQL_RES *meta;
         MYSQL_FIELD *fields;
-        MYSQL_ROW row;
         size_t cap = 4096, len = 0;
         char *buf;
-        int row_idx = 0, ncols;
+        int row_idx = 0, i;
 
-        if (param_count > 0) {
-            exec_sql = mysql_build_bound_sql(ctx, sql, params, param_count, line);
-            if (!exec_sql) return arena_strdup(ar, "[]");
+        if (!stmt) {
+            set_script_error(ctx, line, "gagal inisialisasi MYSQL_STMT");
+            return arena_strdup(ar, "[]");
         }
-        if (mysql_query(ctx->mysql_conn, exec_sql) != 0) {
+        if (mysql_stmt_prepare(stmt, sql, (unsigned long)strlen(sql)) != 0) {
             char ebuf[384];
-            snprintf(ebuf, sizeof(ebuf), "MySQL error: %s", mysql_error(ctx->mysql_conn));
+            snprintf(ebuf, sizeof(ebuf), "MySQL stmt prepare error: %s", mysql_stmt_error(stmt));
+            mysql_stmt_close(stmt);
             set_script_error(ctx, line, ebuf);
             return arena_strdup(ar, "[]");
         }
-        res = mysql_store_result(ctx->mysql_conn);
-        if (!res) {
-            if (mysql_field_count(ctx->mysql_conn) != 0) {
-                char ebuf[384];
-                snprintf(ebuf, sizeof(ebuf), "MySQL result error: %s", mysql_error(ctx->mysql_conn));
-                set_script_error(ctx, line, ebuf);
+        if (param_count > 0) {
+            if ((int)mysql_stmt_param_count(stmt) != param_count) {
+                mysql_stmt_close(stmt);
+                set_script_error(ctx, line, "jumlah parameter kueri MySQL tidak sesuai dengan placeholder '?'");
+                return arena_strdup(ar, "[]");
             }
+            if (!mysql_bind_pack_init(ctx, &pack, params, param_count, line)) {
+                mysql_stmt_close(stmt);
+                return arena_strdup(ar, "[]");
+            }
+            if (mysql_stmt_bind_param(stmt, pack.binds) != 0) {
+                char ebuf[384];
+                snprintf(ebuf, sizeof(ebuf), "MySQL bind error: %s", mysql_stmt_error(stmt));
+                mysql_bind_pack_free(&pack);
+                mysql_stmt_close(stmt);
+                set_script_error(ctx, line, ebuf);
+                return arena_strdup(ar, "[]");
+            }
+        } else {
+            memset(&pack, 0, sizeof(pack));
+        }
+
+        if (mysql_stmt_execute(stmt) != 0) {
+            char ebuf[384];
+            snprintf(ebuf, sizeof(ebuf), "MySQL execute error: %s", mysql_stmt_error(stmt));
+            mysql_bind_pack_free(&pack);
+            mysql_stmt_close(stmt);
+            set_script_error(ctx, line, ebuf);
             return arena_strdup(ar, "[]");
         }
 
-        buf = (char *)malloc(cap);
-        if (!buf) { mysql_free_result(res); return arena_strdup(ar, "[]"); }
-        buf[len++] = '[';
-        ncols = (int)mysql_num_fields(res);
-        fields = mysql_fetch_fields(res);
+        meta = mysql_stmt_result_metadata(stmt);
+        if (!meta) {
+            mysql_bind_pack_free(&pack);
+            mysql_stmt_close(stmt);
+            return arena_strdup(ar, "[]");
+        }
 
-        while ((row = mysql_fetch_row(res)) != NULL) {
-            int i;
+        fields = mysql_fetch_fields(meta);
+        buf = (char *)malloc(cap);
+        if (!mysql_result_pack_init(stmt, meta, &rp, 8192) || !buf || mysql_stmt_store_result(stmt) != 0) {
+            free(buf);
+            mysql_result_pack_free(&rp);
+            mysql_free_result(meta);
+            mysql_bind_pack_free(&pack);
+            mysql_stmt_close(stmt);
+            set_script_error(ctx, line, "gagal menyiapkan buffer hasil MYSQL_STMT");
+            return arena_strdup(ar, "[]");
+        }
+
+        buf[len++] = '[';
+        for (;;) {
+            int fr = mysql_stmt_fetch_row_safe(stmt, &rp);
+            if (fr == 1) break;
+            if (fr < 0) {
+                set_script_error(ctx, line, "gagal mengambil baris hasil MYSQL_STMT (buffer/truncation)");
+                break;
+            }
             if (row_idx > 0) {
                 if (len + 2 >= cap) {
                     size_t ncap = cap * 2;
@@ -933,18 +1196,23 @@ char *db_semua_json_arena(AgamContext *ctx, const char *sql, AgamValue **params,
                 buf[len++] = ',';
             }
             buf[len++] = '{';
-            for (i = 0; i < ncols; i++) {
+            for (i = 0; i < rp.ncols; i++) {
                 const char *cname = (fields && fields[i].name) ? fields[i].name : "col";
                 const char *ekey = escape_json_arena(ar, cname);
                 const char *val_str = NULL;
                 int quote_val = 0;
                 size_t vlen = 0, klen = strlen(ekey), need;
 
-                if (row[i] == NULL) { val_str = "null"; vlen = 4; }
-                else {
+                if (rp.is_null[i]) {
+                    val_str = "null"; vlen = 4;
+                } else {
                     int num_kind = fields ? mysql_field_is_numeric(fields[i].type) : 0;
-                    if (num_kind == 1 || num_kind == 2) { val_str = row[i]; vlen = strlen(val_str); quote_val = 0; }
-                    else { val_str = escape_json_arena(ar, row[i]); vlen = strlen(val_str); quote_val = 1; }
+                    const char *raw_v = rp.bufs[i];
+                    if (num_kind == 1 || num_kind == 2) {
+                        val_str = raw_v; vlen = strlen(val_str); quote_val = 0;
+                    } else {
+                        val_str = escape_json_arena(ar, raw_v); vlen = strlen(val_str); quote_val = 1;
+                    }
                 }
 
                 need = klen + vlen + (quote_val ? 6 : 4) + ((i > 0) ? 1 : 0);
@@ -965,7 +1233,11 @@ char *db_semua_json_arena(AgamContext *ctx, const char *sql, AgamValue **params,
         }
         buf[len++] = ']';
         buf[len] = '\0';
-        mysql_free_result(res);
+
+        mysql_result_pack_free(&rp);
+        mysql_free_result(meta);
+        mysql_bind_pack_free(&pack);
+        mysql_stmt_close(stmt);
 
         {
             char *out_json = arena_strdup(ar, buf);

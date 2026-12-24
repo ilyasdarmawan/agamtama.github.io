@@ -1,13 +1,225 @@
 #include <time.h>
 #include <math.h>
+#include <errno.h>
+#include <ctype.h>
 #include "agam_vm.h"
 #include <limits.h>
 #include "agam_crypto_sess.h"
 #include "agam_http_net.h"
 #include "agam_db.h"
 #include "agam_ai_analitik.h"
-#include "agam_ai_analitik.h"
 #include "agam_smtp.h"
+
+#ifdef _WIN32
+    #ifndef WIN32_LEAN_AND_MEAN
+        #define WIN32_LEAN_AND_MEAN
+    #endif
+    #include <windows.h>
+#else
+    #include <unistd.h>
+    #include <dirent.h>
+    #include <sys/stat.h>
+#endif
+
+#ifndef AGAM_DEFAULT_MAX_INSTRUCTIONS
+    #define AGAM_DEFAULT_MAX_INSTRUCTIONS 50000000ULL
+#endif
+#ifndef AGAM_DEFAULT_SCRIPT_TIMEOUT_MS
+    #define AGAM_DEFAULT_SCRIPT_TIMEOUT_MS 10000ULL
+#endif
+#ifndef AGAM_DEFAULT_REQ_MEM_BYTES
+    #define AGAM_DEFAULT_REQ_MEM_BYTES (64ULL * 1024ULL * 1024ULL)
+#endif
+#ifndef AGAM_GUARD_CTX_SLOTS
+    #define AGAM_GUARD_CTX_SLOTS 512
+#endif
+
+typedef struct {
+    const AgamContext *ctx;
+    AgamExecGuard guard;
+    int in_use;
+} AgamCtxGuardSlot;
+
+static AgamCtxGuardSlot g_ctx_guards[AGAM_GUARD_CTX_SLOTS];
+static AgamMutex g_guard_lock;
+static volatile long g_guard_lock_inited = 0;
+
+static void agam_guard_ensure_lock(void) {
+    if (agam_atomic_inc32(&g_guard_lock_inited) == 1) {
+        agam_mutex_init(&g_guard_lock);
+    }
+}
+
+static uint64_t agam_vm_monotonic_ms(void) {
+#ifdef _WIN32
+    static LARGE_INTEGER freq = {0};
+    LARGE_INTEGER counter;
+    if (freq.QuadPart == 0) {
+        QueryPerformanceFrequency(&freq);
+    }
+    QueryPerformanceCounter(&counter);
+    return (uint64_t)((counter.QuadPart * 1000ULL) / (uint64_t)freq.QuadPart);
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000ULL + (uint64_t)(ts.tv_nsec / 1000000ULL);
+#endif
+}
+
+static void agam_guard_init_ex(AgamExecGuard *g, uint64_t max_instructions, uint64_t timeout_ms, uint64_t max_mem_bytes) {
+    if (!g) return;
+    memset(g, 0, sizeof(*g));
+    g->max_instructions = max_instructions;
+    g->check_mask = 1023ULL;
+    g->max_mem_bytes = max_mem_bytes;
+    g->deadline_ms = (timeout_ms > 0) ? (agam_vm_monotonic_ms() + timeout_ms) : 0;
+    g->active = 1;
+}
+
+static AgamExecGuard *agam_guard_acquire_request(
+    const AgamContext *ctx,
+    uint64_t max_instructions,
+    uint64_t timeout_ms,
+    uint64_t max_mem_bytes,
+    int *is_owner
+) {
+    int i, free_idx = -1;
+    agam_guard_ensure_lock();
+    agam_mutex_lock(&g_guard_lock);
+    for (i = 0; i < AGAM_GUARD_CTX_SLOTS; i++) {
+        if (g_ctx_guards[i].in_use && g_ctx_guards[i].ctx == ctx) {
+            if (is_owner) *is_owner = 0;
+            agam_mutex_unlock(&g_guard_lock);
+            return &g_ctx_guards[i].guard;
+        }
+        if (free_idx < 0 && !g_ctx_guards[i].in_use) {
+            free_idx = i;
+        }
+    }
+    if (free_idx < 0) free_idx = 0;
+    g_ctx_guards[free_idx].ctx = ctx;
+    g_ctx_guards[free_idx].in_use = 1;
+    agam_guard_init_ex(&g_ctx_guards[free_idx].guard, max_instructions, timeout_ms, max_mem_bytes);
+    if (is_owner) *is_owner = 1;
+    agam_mutex_unlock(&g_guard_lock);
+    return &g_ctx_guards[free_idx].guard;
+}
+
+static AgamExecGuard *agam_guard_lookup_request(const AgamContext *ctx) {
+    int i;
+    if (!ctx) return NULL;
+    agam_guard_ensure_lock();
+    agam_mutex_lock(&g_guard_lock);
+    for (i = 0; i < AGAM_GUARD_CTX_SLOTS; i++) {
+        if (g_ctx_guards[i].in_use && g_ctx_guards[i].ctx == ctx) {
+            AgamExecGuard *g = &g_ctx_guards[i].guard;
+            agam_mutex_unlock(&g_guard_lock);
+            return g;
+        }
+    }
+    agam_mutex_unlock(&g_guard_lock);
+    return NULL;
+}
+
+static void agam_guard_release_request(const AgamContext *ctx) {
+    int i;
+    if (!ctx) return;
+    agam_guard_ensure_lock();
+    agam_mutex_lock(&g_guard_lock);
+    for (i = 0; i < AGAM_GUARD_CTX_SLOTS; i++) {
+        if (g_ctx_guards[i].in_use && g_ctx_guards[i].ctx == ctx) {
+            g_ctx_guards[i].in_use = 0;
+            g_ctx_guards[i].ctx = NULL;
+            memset(&g_ctx_guards[i].guard, 0, sizeof(AgamExecGuard));
+            break;
+        }
+    }
+    agam_mutex_unlock(&g_guard_lock);
+}
+
+static int agam_guard_check_deadline_now(AgamExecGuard *g) {
+    if (!g || !g->active) return 0;
+    if (g->abort_flag) {
+        if (g->exceeded_mem) return -3;
+        if (g->exceeded_steps) return -1;
+        g->timed_out = 1;
+        return -2;
+    }
+    if (g->deadline_ms > 0 && agam_vm_monotonic_ms() >= g->deadline_ms) {
+        g->timed_out = 1;
+        g->abort_flag = 1;
+        return -2;
+    }
+    return 0;
+}
+
+static int agam_guard_charge_mem(AgamExecGuard *g, size_t bytes) {
+    if (!g || !g->active || g->max_mem_bytes == 0) return 0;
+    if ((uint64_t)bytes > g->max_mem_bytes || g->mem_used_bytes > g->max_mem_bytes - (uint64_t)bytes) {
+        g->exceeded_mem = 1;
+        g->abort_flag = 1;
+        return -3;
+    }
+    g->mem_used_bytes += (uint64_t)bytes;
+    return 0;
+}
+
+static int agam_guard_tick(AgamExecGuard *g) {
+    if (!g || !g->active) return 0;
+    if (g->abort_flag) {
+        if (g->exceeded_mem) return -3;
+        if (g->exceeded_steps) return -1;
+        g->timed_out = 1;
+        return -2;
+    }
+    g->instruction_count++;
+    if (g->max_instructions > 0 && g->instruction_count > g->max_instructions) {
+        g->exceeded_steps = 1;
+        g->abort_flag = 1;
+        return -1;
+    }
+    if (g->deadline_ms > 0 && (g->instruction_count & g->check_mask) == 0) {
+        if (agam_vm_monotonic_ms() >= g->deadline_ms) {
+            g->timed_out = 1;
+            g->abort_flag = 1;
+            return -2;
+        }
+    }
+    return 0;
+}
+
+static int agam_vm_apply_guard_err(AgamContext *ctx, const AgamChunk *ch, int ln, int guard_rc) {
+    if (guard_rc == 0) return 0;
+    if (guard_rc == -3) {
+        ctx->http_status = 507;
+        set_script_error_ex(ctx, ch ? ch->filename : ctx->current_file, ln,
+            "batas memori per request terlampaui",
+            "kurangi penggabungan string di dalam loop atau pecah proses");
+    } else if (guard_rc == -1) {
+        ctx->http_status = 504;
+        set_script_error_ex(ctx, ch ? ch->filename : ctx->current_file, ln,
+            "batas jumlah instruksi VM terlampaui",
+            "periksa loop atau rekursi pada skrip .agam");
+    } else {
+        ctx->http_status = 504;
+        set_script_error_ex(ctx, ch ? ch->filename : ctx->current_file, ln,
+            "batas waktu (deadline) eksekusi skrip terlampaui",
+            "optimalkan panggilan API/database atau naikkan request_timeout_ms");
+    }
+    return 1;
+}
+
+static uint64_t agam_resolve_req_mem_limit(void) {
+    uint64_t max_mem = AGAM_DEFAULT_REQ_MEM_BYTES;
+    const char *env_mem = getenv("AGAM_MAX_REQ_MEM_BYTES");
+    if (env_mem && env_mem[0]) {
+        unsigned long long parsed = strtoull(env_mem, NULL, 10);
+        if (parsed >= (1ULL * 1024ULL * 1024ULL)) {
+            max_mem = (uint64_t)parsed;
+        }
+    }
+    return max_mem;
+}
 
 /* --- EKSEKUSI BYTECODE VM & FUNGSI BAWAAN --- */
 static Symbol *find_symbol_in_frame(SymbolTable *st, const char *name, int call_depth) {
@@ -26,10 +238,8 @@ static Symbol *find_symbol_in_frame(SymbolTable *st, const char *name, int call_
 static Symbol *find_symbol_mut(SymbolTable *st, const char *name) {
     Symbol *local_hit;
     if (!st || !name) return NULL;
-    /* Cari di frame panggilan fungsi aktif terlebih dahulu (lexical isolation) */
     local_hit = find_symbol_in_frame(st, name, st->current_call_depth);
     if (local_hit) return local_hit;
-    /* Jika tidak ada di lokal fungsi, fallback ke global scope (call_depth == 0) */
     if (st->current_call_depth > 0) {
         return find_symbol_in_frame(st, name, 0);
     }
@@ -63,8 +273,6 @@ static Symbol *ensure_symbol(AgamContext *ctx, SymbolTable *st, const char *name
     return ensure_symbol_in_frame(ctx, st, name, is_mut, max_len, scope_depth, st ? st->current_call_depth : 0, 0, line);
 }
 
-/* Sesi hanya dibuat bila skrip benar-benar memakainya (kata session/csrf muncul di sumber),
-   supaya pengunjung/bot yang tidak memakai fitur itu tidak menumpuk file di disk. */
 static int sumber_butuh_session(const char *src) {
     static const char *kunci[] = { "session", "csrf", "logout", NULL };
     const char *p;
@@ -133,7 +341,6 @@ static void set_custom_http_header(AgamContext *ctx, const char *name, const cha
         return;
     }
 
-    /* Hindari duplikasi header yang sama jika dipanggil ulang */
     {
         char prefix[140];
         char *existing = ctx->custom_headers;
@@ -448,7 +655,7 @@ static void agam_civil_from_days(long long z, int *y, int *m, int *d) {
 }
 
 static int agam_parse_round_mode(const char *s) {
-    if (!s || !*s) return 0; /* half_up */
+    if (!s || !*s) return 0;
     if (agam_stricmp(s, "half_even") == 0 || agam_stricmp(s, "banker") == 0) return 1;
     if (agam_stricmp(s, "floor") == 0) return 2;
     if (agam_stricmp(s, "ceil") == 0) return 3;
@@ -480,8 +687,8 @@ static AgamValue *agam_fp_mul_div_val(AgamArena *ar, long long a, long long b, l
     if (q < (__int128)LLONG_MIN || q > (__int128)LLONG_MAX) return val_new_float(ar, (double)q);
     return val_new_int(ar, (long long)q);
 #else
-    double res = ((double)a * (double)b) / (double)den;
-    return val_new_float(ar, res);
+    (void)mode;
+    return val_new_float(ar, ((double)a * (double)b) / (double)den);
 #endif
 }
 
@@ -623,13 +830,13 @@ static AgamValue *agam_hapus_file_rentang_arena(AgamContext *ctx, const char *fo
 
 static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char *fname, AgamValue **args, int argc, int line) {
     AgamArena *ar = &ctx->arena;
+    AgamExecGuard *guard = agam_guard_lookup_request(ctx);
 
     if (agam_stricmp(fname, "cari_db") == 0 || agam_stricmp(fname, "daftar_db") == 0) {
         char dir_s[256] = ".";
         if (argc >= 1 && args[0]) val_to_string(ar, args[0], dir_s, sizeof(dir_s));
         return agam_cari_db_list_helper(ctx, dir_s, line);
     }
-
     if (agam_stricmp(fname, "ambil_file") == 0) {
         char fname_s[128] = "foto";
         if (argc >= 1 && args[0]) val_to_string(ar, args[0], fname_s, sizeof(fname_s));
@@ -662,7 +869,7 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
     }
     if (agam_stricmp(fname, "fp_persen") == 0 && argc >= 2) {
         long long amt = val_to_i64(args[0]);
-        long long bps = val_to_i64(args[1]); /* 10000 = 100%, 1100 = 11% */
+        long long bps = val_to_i64(args[1]);
         char m_s[32] = "half_up";
         if (argc >= 3 && args[2]) val_to_string(ar, args[2], m_s, sizeof(m_s));
         return agam_fp_mul_div_val(ar, amt, bps, 10000LL, agam_parse_round_mode(m_s));
@@ -885,7 +1092,11 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         } else {
             const char *s = val_to_cstr_arena(ar, a);
             size_t slen = strlen(s), i;
-            char *rbuf = (char *)arena_alloc(ar, slen + 1);
+            char *rbuf;
+            if (agam_vm_apply_guard_err(ctx, NULL, line, agam_guard_charge_mem(guard, slen + 1))) {
+                return val_new_nil(ar);
+            }
+            rbuf = (char *)arena_alloc(ar, slen + 1);
             if (!rbuf) return val_new_str(ar, "");
             for (i = 0; i < slen; i++) rbuf[i] = s[slen - 1 - i];
             rbuf[slen] = '\0';
@@ -985,7 +1196,6 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         long long e = val_to_i64(args[1]);
         double r;
         if (both_int && e >= 0) {
-            /* perpangkatan dengan kuadrat berulang: O(log e), tidak bisa dipakai membuat CPU habis */
             long long base_i = args[0]->as.i_val, result = 1, ee = e;
             int overflow = 0;
             while (ee > 0 && !overflow) {
@@ -1014,10 +1224,9 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         if (mx < mn) { long long t = mn; mn = mx; mx = t; }
         csprng_bytes((unsigned char *)&rv, sizeof(rv));
         range = (unsigned long long)mx - (unsigned long long)mn + 1ULL;
-        if (range == 0ULL) return val_new_int(ar, (long long)rv); /* seluruh rentang 64-bit */
+        if (range == 0ULL) return val_new_int(ar, (long long)rv);
         return val_new_int(ar, (long long)((unsigned long long)mn + (rv % range)));
     }
-
     if (agam_stricmp(fname, "tambah") == 0 && argc >= 2) {
         if (args[0] && args[0]->kind == VAL_LIST) {
             list_push(ar, args[0], args[1]);
@@ -1068,8 +1277,12 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
 
         {
             size_t blen = (size_t)(end_ptr - start_ptr);
-            char *sub = (char *)arena_alloc(ar, blen + 1);
+            char *sub;
             AgamValue *rv;
+            if (agam_vm_apply_guard_err(ctx, NULL, line, agam_guard_charge_mem(guard, blen + 1))) {
+                return val_new_nil(ar);
+            }
+            sub = (char *)arena_alloc(ar, blen + 1);
             if (!sub) return val_new_str(ar, "");
             memcpy(sub, start_ptr, blen);
             sub[blen] = '\0';
@@ -1112,6 +1325,10 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
             }
         }
         out[oi] = '\0';
+        if (agam_vm_apply_guard_err(ctx, NULL, line, agam_guard_charge_mem(guard, oi + 1))) {
+            free(out);
+            return val_new_nil(ar);
+        }
         {
             AgamValue *rv = val_new_str(ar, out);
             free(out);
@@ -1130,7 +1347,11 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         }
         while ((hit = strstr(p, sep)) != NULL) {
             size_t part_len = (size_t)(hit - p);
-            char *part = (char *)arena_alloc(ar, part_len + 1);
+            char *part;
+            if (agam_vm_apply_guard_err(ctx, NULL, line, agam_guard_charge_mem(guard, part_len + 1))) {
+                return val_new_nil(ar);
+            }
+            part = (char *)arena_alloc(ar, part_len + 1);
             if (part) {
                 memcpy(part, p, part_len);
                 part[part_len] = '\0';
@@ -1155,6 +1376,10 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
                 const char *item_s = val_to_cstr_arena(ar, args[0]->as.list.items[i]);
                 size_t ilen = strlen(item_s);
                 size_t need = ilen + ((i > 0) ? seplen : 0) + 1;
+                if (agam_vm_apply_guard_err(ctx, NULL, line, agam_guard_charge_mem(guard, need))) {
+                    free(out);
+                    return val_new_nil(ar);
+                }
                 if (len + need >= cap) {
                     size_t ncap = cap * 2 + need + 64;
                     char *grown = (char *)realloc(out, ncap);
@@ -1177,13 +1402,15 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
             return rv;
         }
     }
-
     if (agam_stricmp(fname, "bersih_sql") == 0 && argc >= 1) {
         const char *raw = val_to_cstr_arena(ar, args[0]);
         size_t rlen, oi = 0, i = 0;
         char *out;
         if (!raw || strcmp(raw, "nil") == 0) raw = "";
         rlen = strlen(raw);
+        if (agam_vm_apply_guard_err(ctx, NULL, line, agam_guard_charge_mem(guard, rlen * 2 + 1))) {
+            return val_new_nil(ar);
+        }
         out = (char *)arena_alloc(ar, rlen * 2 + 1);
         if (!out) return val_new_str(ar, "");
         while (i < rlen) {
@@ -1202,7 +1429,6 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
             return rv;
         }
     }
-
     if (agam_stricmp(fname, "tulis_log") == 0 && argc >= 2) {
         const char *fn = val_to_cstr_arena(ar, args[0]);
         const char *txt = val_to_cstr_arena(ar, args[1]);
@@ -1223,7 +1449,6 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         int lines = (argc >= 2) ? val_to_int(args[1]) : 150;
         return val_new_str(ar, baca_ekor_log_arena(ar, fn, lines));
     }
-
     if (agam_stricmp(fname, "kirim_json") == 0 && argc >= 2) {
         const char *url_s = val_to_cstr_arena(ar, args[0]);
         const char *json_s = (args[1] && (args[1]->kind == VAL_MAP || args[1]->kind == VAL_LIST))
@@ -1286,8 +1511,7 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         const char *mod_s = (argc >= 7) ? val_to_cstr_arena(ar, args[6]) : "";
         return tanya_llm_dual_arena(ctx, mode_s, prompt_s, konteks_s, prov_s, url_s, key_s, mod_s);
     }
-	
-	if (agam_stricmp(fname, "hapus_file_tgl") == 0 && argc >= 4) {
+    if (agam_stricmp(fname, "hapus_file_tgl") == 0 && argc >= 4) {
         const char *folder_s = val_to_cstr_arena(ar, args[0]);
         const char *prefix_s = val_to_cstr_arena(ar, args[1]);
         long long tgl_awal = val_to_i64(args[2]);
@@ -1295,8 +1519,7 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         int dry_run = (argc >= 5) ? val_to_int(args[4]) : 1;
         return agam_hapus_file_rentang_arena(ctx, folder_s, prefix_s, tgl_awal, tgl_akhir, dry_run);
     }
-	
-	if (agam_stricmp(fname, "kirim_email_smtp") == 0 && argc >= 7) {
+    if (agam_stricmp(fname, "kirim_email_smtp") == 0 && argc >= 7) {
         const char *host_s   = val_to_cstr_arena(ar, args[0]);
         int port_v           = val_to_int(args[1]);
         const char *user_s   = val_to_cstr_arena(ar, args[2]);
@@ -1305,7 +1528,7 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         const char *ke_s     = val_to_cstr_arena(ar, args[5]);
         const char *subj_s   = val_to_cstr_arena(ar, args[6]);
         const char *body_s   = (argc >= 8) ? val_to_cstr_arena(ar, args[7]) : "";
-        int tls_mode         = (argc >= 9) ? val_to_int(args[8]) : 1; /* 0=plain, 1=STARTTLS, 2=SMTPS */
+        int tls_mode         = (argc >= 9) ? val_to_int(args[8]) : 1;
         int timeout_ms       = (argc >= 10) ? val_to_int(args[9]) : 15000;
         return agam_kirim_email_smtp_arena(ctx, host_s, port_v, user_s, pass_s,
                                            dari_s, ke_s, subj_s, body_s, tls_mode, timeout_ms);
@@ -1326,7 +1549,8 @@ static int vm_push(AgamContext *ctx, AgamChunk *ch, AgamValue **stack, int *sp, 
     return 1;
 }
 
-static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *symtab, int start_ip, int stop_on_ret, int line) {
+static AgamValue *vm_run_range_guarded(AgamContext *ctx, AgamChunk *ch, SymbolTable *symtab,
+                                       int start_ip, int stop_on_ret, int line, AgamExecGuard *guard) {
     AgamValue *stack[AGAM_VM_STACK_CAP];
     int sp = 0;
     int ip = start_ip;
@@ -1335,6 +1559,11 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
     while (!ctx->has_runtime_err && !ctx->stop_output && ctx->redirect_url[0] == '\0' && ip >= 0 && ip < ch->code_len) {
         AgamInst inst = ch->code[ip++];
         int ln = inst.line ? inst.line : line;
+        int guard_rc = agam_guard_tick(guard);
+
+        if (agam_vm_apply_guard_err(ctx, ch, ln, guard_rc)) {
+            return val_new_nil(ar);
+        }
 
         switch (inst.op) {
             case OP_NOP:
@@ -1472,12 +1701,17 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                     const char *sa = val_to_cstr_arena(ar, a);
                     const char *sb = val_to_cstr_arena(ar, b);
                     size_t la = strlen(sa), lb = strlen(sb);
-                    char *joined = (char *)arena_alloc(ar, la + lb + 1);
+                    char *joined;
+                    AgamValue *rv;
+                    if (agam_vm_apply_guard_err(ctx, ch, ln, agam_guard_charge_mem(guard, la + lb + 1))) {
+                        return val_new_nil(ar);
+                    }
+                    joined = (char *)arena_alloc(ar, la + lb + 1);
                     if (!joined) {
                         set_script_error(ctx, ln, "gagal alokasi penggabungan string");
                         return val_new_nil(ar);
                     }
-                    AgamValue *rv = val_new_nil(ar);
+                    rv = val_new_nil(ar);
                     memcpy(joined, sa, la);
                     memcpy(joined + la, sb, lb + 1);
                     if (rv) { rv->kind = VAL_STRING; rv->as.s_val = joined; }
@@ -1485,11 +1719,9 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                 } else if ((a && a->kind == VAL_FLOAT) || (b && b->kind == VAL_FLOAT)) {
                     if (!vm_push(ctx, ch, stack, &sp, val_new_float(ar, val_to_float(a) + val_to_float(b)), ln)) return val_new_nil(ar);
                 } else {
-                    {
-                        long long ia = val_to_i64(a), ib = val_to_i64(b), ir;
-                        AgamValue *res = __builtin_add_overflow(ia, ib, &ir) ? val_new_float(ar, (double)ia + (double)ib) : val_new_int(ar, ir);
-                        if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
-                    }
+                    long long ia = val_to_i64(a), ib = val_to_i64(b), ir;
+                    AgamValue *res = __builtin_add_overflow(ia, ib, &ir) ? val_new_float(ar, (double)ia + (double)ib) : val_new_int(ar, ir);
+                    if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
                 }
                 break;
             }
@@ -1499,11 +1731,9 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                 if ((a && a->kind == VAL_FLOAT) || (b && b->kind == VAL_FLOAT)) {
                     if (!vm_push(ctx, ch, stack, &sp, val_new_float(ar, val_to_float(a) - val_to_float(b)), ln)) return val_new_nil(ar);
                 } else {
-                    {
-                        long long ia = val_to_i64(a), ib = val_to_i64(b), ir;
-                        AgamValue *res = __builtin_sub_overflow(ia, ib, &ir) ? val_new_float(ar, (double)ia - (double)ib) : val_new_int(ar, ir);
-                        if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
-                    }
+                    long long ia = val_to_i64(a), ib = val_to_i64(b), ir;
+                    AgamValue *res = __builtin_sub_overflow(ia, ib, &ir) ? val_new_float(ar, (double)ia - (double)ib) : val_new_int(ar, ir);
+                    if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
                 }
                 break;
             }
@@ -1513,11 +1743,9 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                 if ((a && a->kind == VAL_FLOAT) || (b && b->kind == VAL_FLOAT)) {
                     if (!vm_push(ctx, ch, stack, &sp, val_new_float(ar, val_to_float(a) * val_to_float(b)), ln)) return val_new_nil(ar);
                 } else {
-                    {
-                        long long ia = val_to_i64(a), ib = val_to_i64(b), ir;
-                        AgamValue *res = __builtin_mul_overflow(ia, ib, &ir) ? val_new_float(ar, (double)ia * (double)ib) : val_new_int(ar, ir);
-                        if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
-                    }
+                    long long ia = val_to_i64(a), ib = val_to_i64(b), ir;
+                    AgamValue *res = __builtin_mul_overflow(ia, ib, &ir) ? val_new_float(ar, (double)ia * (double)ib) : val_new_int(ar, ir);
+                    if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
                 }
                 break;
             }
@@ -1531,7 +1759,7 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                     long long ia = val_to_i64(a), ib = val_to_i64(b);
                     AgamValue *res;
                     if (ib == 0) res = val_new_int(ar, 0);
-                    else if (ib == -1) res = (ia == LLONG_MIN) ? val_new_float(ar, -(double)ia) : val_new_int(ar, -ia); /* LLONG_MIN / -1 = SIGFPE */
+                    else if (ib == -1) res = (ia == LLONG_MIN) ? val_new_float(ar, -(double)ia) : val_new_int(ar, -ia);
                     else res = val_new_int(ar, ia / ib);
                     if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
                 }
@@ -1549,11 +1777,9 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                 if (a && a->kind == VAL_FLOAT) {
                     if (!vm_push(ctx, ch, stack, &sp, val_new_float(ar, -a->as.f_val), ln)) return val_new_nil(ar);
                 } else {
-                    {
-                        long long ia = val_to_i64(a);
-                        AgamValue *res = (ia == LLONG_MIN) ? val_new_float(ar, -(double)ia) : val_new_int(ar, -ia);
-                        if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
-                    }
+                    long long ia = val_to_i64(a);
+                    AgamValue *res = (ia == LLONG_MIN) ? val_new_float(ar, -(double)ia) : val_new_int(ar, -ia);
+                    if (!vm_push(ctx, ch, stack, &sp, res, ln)) return val_new_nil(ar);
                 }
                 break;
             }
@@ -1572,7 +1798,7 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                     const char *sb = val_to_cstr_arena(ar, b);
                     eq = (strcmp(sa, sb) == 0) ? 1 : 0;
                 } else if (a && b && a->kind == VAL_INT && b->kind == VAL_INT) {
-                    eq = (a->as.i_val == b->as.i_val) ? 1 : 0;   /* presisi penuh 64-bit */
+                    eq = (a->as.i_val == b->as.i_val) ? 1 : 0;
                 } else {
                     eq = (val_to_float(a) == val_to_float(b)) ? 1 : 0;
                 }
@@ -1646,6 +1872,9 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
 
                 builtin_res = eval_builtin(ctx, symtab, fname, args, argc, ln);
                 if (builtin_res) {
+                    if (agam_vm_apply_guard_err(ctx, ch, ln, agam_guard_check_deadline_now(guard))) {
+                        return val_new_nil(ar);
+                    }
                     if (!vm_push(ctx, ch, stack, &sp, builtin_res, ln)) return val_new_nil(ar);
                     break;
                 }
@@ -1677,16 +1906,19 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                         Symbol *ps = ensure_symbol_in_frame(ctx, symtab, bfn->params[i], 1, 65535, 1, next_depth, 1, ln);
                         if (ps) ps->val = (i < argc && args[i]) ? args[i] : val_new_nil(ar);
                     }
-                    fres = vm_run_range(ctx, ch, symtab, bfn->entry_ip, 1, ln);
+                    fres = vm_run_range_guarded(ctx, ch, symtab, bfn->entry_ip, 1, ln, guard);
                     symtab->count = saved_count;
                     symtab->current_call_depth = saved_depth;
+                    if (agam_vm_apply_guard_err(ctx, ch, ln, agam_guard_check_deadline_now(guard))) {
+                        return val_new_nil(ar);
+                    }
                     if (!vm_push(ctx, ch, stack, &sp, fres, ln)) return val_new_nil(ar);
                 }
                 break;
             }
             case OP_RET: {
                 AgamValue *rv = (sp > 0) ? stack[--sp] : val_new_int(ar, 0);
-                if (stop_on_ret) return rv;
+                (void)stop_on_ret;
                 return rv;
             }
             case OP_EMIT_RESPON: {
@@ -1845,6 +2077,9 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                 max_url_bytes = (size_t)resolve_cfg_cap_bytes(cfg.max_url_resp_kb, AGAM_DEFAULT_MAX_URL_KB, AGAM_HARD_MAX_URL_CAP);
                 resp_s = ambil_url_winhttp_arena(ar, url_s, max_url_bytes, &http_ok);
                 (void)http_ok;
+                if (agam_vm_apply_guard_err(ctx, ch, ln, agam_guard_check_deadline_now(guard))) {
+                    return val_new_nil(ar);
+                }
                 dst->is_moved = 0;
                 dst->val = val_new_str(ar, resp_s ? resp_s : "");
                 break;
@@ -1905,6 +2140,9 @@ static AgamValue *vm_run_range(AgamContext *ctx, AgamChunk *ch, SymbolTable *sym
                 char f_s[256];
                 val_to_string(ar, fv, f_s, sizeof(f_s));
                 jalankan_file_agam_internal(ctx, f_s, symtab, 1);
+                if (agam_vm_apply_guard_err(ctx, ch, ln, agam_guard_check_deadline_now(guard))) {
+                    return val_new_nil(ar);
+                }
                 break;
             }
             case OP_ALIH_KE: {
@@ -2030,21 +2268,39 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     SymbolTable local_symtab;
     SymbolTable *st = shared_symtab ? shared_symtab : &local_symtab;
     AgamIniConfig cfg;
+    AgamExecGuard *guard = NULL;
+    int guard_owner = 0;
     size_t i = 0, o = 0;
 
+    if (!ctx) return;
+
+    agam_get_config_snapshot(&cfg);
+
     if (!is_include) {
+        uint64_t timeout_ms = (cfg.request_timeout_ms > 0)
+            ? (uint64_t)cfg.request_timeout_ms
+            : AGAM_DEFAULT_SCRIPT_TIMEOUT_MS;
         memset(&local_symtab, 0, sizeof(local_symtab));
         ctx->include_depth = 0;
+        guard = agam_guard_acquire_request(
+            ctx,
+            AGAM_DEFAULT_MAX_INSTRUCTIONS,
+            timeout_ms,
+            agam_resolve_req_mem_limit(),
+            &guard_owner
+        );
     } else {
         if (ctx->include_depth >= AGAM_MAX_INCLUDE_DEPTH) {
             set_script_error(ctx, 1, "kedalaman sisipkan terlalu dalam");
             return;
         }
         ctx->include_depth++;
+        guard = agam_guard_lookup_request(ctx);
     }
 
     if (!nama_file || nama_file[0] == '\0') {
         if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
         return;
     }
 
@@ -2058,12 +2314,14 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     if (strstr(clean_name, "..") != NULL) {
         set_script_error(ctx, 1, "path file mengandung '..' tidak diizinkan");
         if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
         return;
     }
 
     if (!path_aman_di_dalam_root(clean_name, NULL, resolved_path, sizeof(resolved_path))) {
         set_script_error(ctx, 1, "akses file di luar root aplikasi ditolak");
         if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
         return;
     }
 
@@ -2076,6 +2334,7 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
             set_script_error(ctx, 1, "file pada sisipkan tidak ditemukan");
         }
         if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
         return;
     }
 
@@ -2083,11 +2342,11 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     sz = ftell(f);
     fseek(f, 0, SEEK_SET);
 
-    agam_get_config_snapshot(&cfg);
     if (sz < 0 || sz > (long)cfg.max_script_kb * 1024L) {
         fclose(f);
         set_script_error(ctx, 1, "ukuran file skrip melebihi batas max_script_kb");
         if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
         return;
     }
 
@@ -2096,6 +2355,7 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
         fclose(f);
         set_script_error(ctx, 1, "memori tidak cukup untuk membaca skrip");
         if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
         return;
     }
     if (sz > 0) {
@@ -2111,6 +2371,7 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     if (!proc_src) {
         set_script_error(ctx, 1, "gagal memproses blok [@agam ... @]");
         if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
         return;
     }
 
@@ -2122,6 +2383,7 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     if (!chunk) {
         set_script_error(ctx, 1, "gagal mengompilasi skrip menjadi bytecode");
         if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
         return;
     }
 
@@ -2152,10 +2414,11 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
         }
     }
 
-    vm_run_range(ctx, chunk, st, 0, 0, 1);
+    vm_run_range_guarded(ctx, chunk, st, 0, 0, 1, guard);
     agam_chunk_release(chunk);
 
     if (is_include) ctx->include_depth--;
+    else if (guard_owner) agam_guard_release_request(ctx);
 }
 
 void jalankan_file_agam(AgamContext *ctx, const char *nama_file) {

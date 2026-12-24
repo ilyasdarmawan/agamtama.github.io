@@ -59,275 +59,6 @@ static void sanitasi_extra_headers(const char *src, char *dst, size_t cap) {
     }
 }
 
-#if defined(_WIN32) && defined(AGAM_USE_WINHTTP)
-/* Jalur LEGACY WinHTTP: hanya bila dikompilasi dengan -DAGAM_USE_WINHTTP (tanpa penjaga SSRF). */
-
-char *ambil_url_winhttp_arena(AgamArena *ar, const char *url, size_t max_bytes, int *out_ok) {
-    wchar_t wurl[1536];
-    URL_COMPONENTSW uc;
-    wchar_t host[256];
-    wchar_t path[1280];
-    HINTERNET hSession = NULL, hConnect = NULL, hRequest = NULL;
-    DWORD dwSize = 0, dwDownloaded = 0;
-    DWORD flags;
-    size_t cap = 4096, total = 0;
-    char *buf = NULL;
-    int ok = 0;
-
-    if (out_ok) *out_ok = 0;
-    if (!ar || !url) return arena_strdup(ar, "");
-    if (agam_strnicmp(url, "http://", 7) != 0 && agam_strnicmp(url, "https://", 8) != 0) return arena_strdup(ar, "");
-    if (MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 1536) <= 0) return arena_strdup(ar, "");
-
-    if (g_http_client_sem && WaitForSingleObject(g_http_client_sem, 3000) != WAIT_OBJECT_0) {
-        return arena_strdup(ar, "");
-    }
-
-    memset(&uc, 0, sizeof(uc));
-    uc.dwStructSize = sizeof(uc);
-    uc.lpszHostName = host;
-    uc.dwHostNameLength = 256;
-    uc.lpszUrlPath = path;
-    uc.dwUrlPathLength = 1280;
-    if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) {
-        if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-        return arena_strdup(ar, "");
-    }
-
-    hSession = WinHttpOpen(L"AgamtamaClient/3.6", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!hSession) {
-        if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-        return arena_strdup(ar, "");
-    }
-    WinHttpSetTimeouts(hSession, 3000, 3000, 5000, 5000);
-
-    hConnect = WinHttpConnect(hSession, host, uc.nPort, 0);
-    if (!hConnect) {
-        WinHttpCloseHandle(hSession);
-        if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-        return arena_strdup(ar, "");
-    }
-
-    buf = (char *)malloc(cap);
-    if (!buf) {
-        WinHttpCloseHandle(hConnect);
-        WinHttpCloseHandle(hSession);
-        if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-        return arena_strdup(ar, "");
-    }
-    buf[0] = '\0';
-
-    flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
-    hRequest = WinHttpOpenRequest(hConnect, L"GET", (path[0] != L'\0') ? path : L"/",
-                                  NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
-    if (hRequest &&
-        WinHttpSendRequest(hRequest, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-        WinHttpReceiveResponse(hRequest, NULL)) {
-        do {
-            dwSize = 0;
-            if (!WinHttpQueryDataAvailable(hRequest, &dwSize)) break;
-            if (dwSize == 0) {
-                ok = 1;
-                break;
-            }
-            {
-                char *tmp = (char *)malloc((size_t)dwSize + 1);
-                if (!tmp) break;
-                if (WinHttpReadData(hRequest, tmp, dwSize, &dwDownloaded) && dwDownloaded > 0) {
-                    size_t copy_n = (size_t)dwDownloaded;
-                    if (total + copy_n > max_bytes) copy_n = max_bytes - total;
-                    if (total + copy_n + 1 > cap) {
-                        size_t ncap = cap;
-                        char *grown;
-                        while (ncap < total + copy_n + 1) ncap *= 2;
-                        grown = (char *)realloc(buf, ncap);
-                        if (!grown) {
-                            free(tmp);
-                            break;
-                        }
-                        buf = grown;
-                        cap = ncap;
-                    }
-                    if (copy_n > 0) {
-                        memcpy(buf + total, tmp, copy_n);
-                        total += copy_n;
-                        buf[total] = '\0';
-                    }
-                }
-                free(tmp);
-            }
-            if (total >= max_bytes) {
-                ok = 1;
-                break;
-            }
-        } while (dwSize > 0);
-    }
-
-    if (hRequest) WinHttpCloseHandle(hRequest);
-    if (hConnect) WinHttpCloseHandle(hConnect);
-    if (hSession) WinHttpCloseHandle(hSession);
-    if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-
-    if (out_ok) *out_ok = ok;
-    {
-        char *res = arena_strdup(ar, buf);
-        free(buf);
-        return res ? res : arena_strdup(ar, "");
-    }
-}
-
-char *kirim_http_json_winhttp_arena(AgamArena *ar, const char *method, const char *url,
-                                    const char *json_body, const char *extra_headers,
-                                    size_t max_bytes, int timeout_ms,
-                                    int *out_status, int *out_ok) {
-    wchar_t wurl[1536];
-    wchar_t wmethod[32];
-    URL_COMPONENTSW uc;
-    wchar_t host[256];
-    wchar_t path[1280];
-    HINTERNET hSession = NULL, hConnect = NULL, hRequest = NULL;
-    DWORD dwSize = 0, dwDownloaded = 0, statusCode = 0, statusSize = sizeof(statusCode);
-    DWORD flags;
-    size_t cap = 4096, total = 0, body_len = 0;
-    char *buf = NULL;
-    int ok = 0;
-
-    if (out_status) *out_status = 0;
-    if (out_ok) *out_ok = 0;
-    if (!ar || !url) return arena_strdup(ar, "");
-    if (agam_strnicmp(url, "http://", 7) != 0 && agam_strnicmp(url, "https://", 8) != 0) return arena_strdup(ar, "");
-    if (MultiByteToWideChar(CP_UTF8, 0, url, -1, wurl, 1536) <= 0) return arena_strdup(ar, "");
-    if (MultiByteToWideChar(CP_UTF8, 0, (method && method[0]) ? method : "POST", -1, wmethod, 32) <= 0) {
-        wcscpy(wmethod, L"POST");
-    }
-
-    if (g_http_client_sem && WaitForSingleObject(g_http_client_sem, 3000) != WAIT_OBJECT_0) {
-        return arena_strdup(ar, "");
-    }
-
-    memset(&uc, 0, sizeof(uc));
-    uc.dwStructSize = sizeof(uc);
-    uc.lpszHostName = host;
-    uc.dwHostNameLength = 256;
-    uc.lpszUrlPath = path;
-    uc.dwUrlPathLength = 1280;
-    if (!WinHttpCrackUrl(wurl, 0, 0, &uc)) {
-        if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-        return arena_strdup(ar, "");
-    }
-
-    hSession = WinHttpOpen(L"AgamtamaClient/3.6", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!hSession) {
-        if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-        return arena_strdup(ar, "");
-    }
-    if (timeout_ms < 1000) timeout_ms = 5000;
-    WinHttpSetTimeouts(hSession, 4000, 4000, timeout_ms, timeout_ms);
-
-    hConnect = WinHttpConnect(hSession, host, uc.nPort, 0);
-    if (!hConnect) {
-        WinHttpCloseHandle(hSession);
-        if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-        return arena_strdup(ar, "");
-    }
-
-    buf = (char *)malloc(cap);
-    if (!buf) {
-        WinHttpCloseHandle(hConnect);
-        WinHttpCloseHandle(hSession);
-        if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-        return arena_strdup(ar, "");
-    }
-    buf[0] = '\0';
-
-    flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
-    hRequest = WinHttpOpenRequest(hConnect, wmethod, (path[0] != L'\0') ? path : L"/",
-                                  NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
-    if (hRequest) {
-        char safe_extra[1536];
-        char hdr_utf8[2048];
-        wchar_t whdr[2048];
-        BOOL sent = FALSE;
-        sanitasi_extra_headers(extra_headers, safe_extra, sizeof(safe_extra));
-        if (safe_extra[0] != '\0') {
-            snprintf(hdr_utf8, sizeof(hdr_utf8), "Content-Type: application/json; charset=utf-8\r\n%s", safe_extra);
-        } else {
-            snprintf(hdr_utf8, sizeof(hdr_utf8), "Content-Type: application/json; charset=utf-8\r\n");
-        }
-        MultiByteToWideChar(CP_UTF8, 0, hdr_utf8, -1, whdr, 2048);
-        WinHttpAddRequestHeaders(hRequest, whdr, (DWORD)-1L, WINHTTP_ADDREQ_FLAG_ADD | WINHTTP_ADDREQ_FLAG_REPLACE);
-
-        body_len = json_body ? strlen(json_body) : 0;
-        sent = WinHttpSendRequest(
-            hRequest,
-            WINHTTP_NO_ADDITIONAL_HEADERS,
-            0,
-            (body_len > 0) ? (LPVOID)json_body : WINHTTP_NO_REQUEST_DATA,
-            (DWORD)body_len,
-            (DWORD)body_len,
-            0
-        );
-        if (sent && WinHttpReceiveResponse(hRequest, NULL)) {
-            if (WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                    WINHTTP_HEADER_NAME_BY_INDEX, &statusCode, &statusSize, WINHTTP_NO_HEADER_INDEX)) {
-                if (out_status) *out_status = (int)statusCode;
-            }
-            do {
-                dwSize = 0;
-                if (!WinHttpQueryDataAvailable(hRequest, &dwSize)) break;
-                if (dwSize == 0) {
-                    ok = 1;
-                    break;
-                }
-                {
-                    char *tmp = (char *)malloc((size_t)dwSize + 1);
-                    if (!tmp) break;
-                    if (WinHttpReadData(hRequest, tmp, dwSize, &dwDownloaded) && dwDownloaded > 0) {
-                        size_t copy_n = (size_t)dwDownloaded;
-                        if (total + copy_n > max_bytes) copy_n = max_bytes - total;
-                        if (total + copy_n + 1 > cap) {
-                            size_t ncap = cap;
-                            char *grown;
-                            while (ncap < total + copy_n + 1) ncap *= 2;
-                            grown = (char *)realloc(buf, ncap);
-                            if (!grown) {
-                                free(tmp);
-                                break;
-                            }
-                            buf = grown;
-                            cap = ncap;
-                        }
-                        if (copy_n > 0) {
-                            memcpy(buf + total, tmp, copy_n);
-                            total += copy_n;
-                            buf[total] = '\0';
-                        }
-                    }
-                    free(tmp);
-                }
-                if (total >= max_bytes) {
-                    ok = 1;
-                    break;
-                }
-            } while (dwSize > 0);
-        }
-    }
-
-    if (hRequest) WinHttpCloseHandle(hRequest);
-    if (hConnect) WinHttpCloseHandle(hConnect);
-    if (hSession) WinHttpCloseHandle(hSession);
-    if (g_http_client_sem) ReleaseSemaphore(g_http_client_sem, 1, NULL);
-
-    if (out_ok) *out_ok = ok;
-    {
-        char *res = arena_strdup(ar, buf);
-        free(buf);
-        return res ? res : arena_strdup(ar, "");
-    }
-}
-
-#else /* ---------- libcurl (Windows & Linux, satu jalur kode) ---------- */
-
 #include <curl/curl.h>
 #ifdef _WIN32
   #include <winsock2.h>
@@ -483,8 +214,8 @@ static char *agam_curl_request(AgamArena *ar, const char *method, const char *ur
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "AgamtamaClient/3.6");
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
-    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 10L);
+    curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, allow_priv ? 1L : 0L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
@@ -554,8 +285,6 @@ char *kirim_http_json_winhttp_arena(AgamArena *ar, const char *method, const cha
     return agam_curl_request(ar, (method && method[0]) ? method : "POST", url, json_body,
                              extra_headers, max_bytes, timeout_ms, out_status, out_ok);
 }
-
-#endif /* WinHTTP legacy / libcurl */
 
 /* --- STRUCTURAL JSON KEY EXTRACTOR --- */
 const char *json_skip_ws(const char *p) {
@@ -638,6 +367,45 @@ int json_parse_string_unescaped(const char *p, char *out, size_t cap, const char
     return 0;
 }
 
+static int parse_hex4(const char *s, unsigned int *out) {
+    int i;
+    unsigned int v = 0;
+    for (i = 0; i < 4; i++) {
+        char c = s[i];
+        v <<= 4;
+        if (c >= '0' && c <= '9') v |= (unsigned int)(c - '0');
+        else if (c >= 'a' && c <= 'f') v |= (unsigned int)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') v |= (unsigned int)(c - 'A' + 10);
+        else return 0;
+    }
+    *out = v;
+    return 1;
+}
+
+static void append_utf8(char *out, size_t cap, size_t *oi, unsigned int cp) {
+    if (cp < 0x80) {
+        if (*oi + 1 < cap) out[(*oi)++] = (char)cp;
+    } else if (cp < 0x800) {
+        if (*oi + 2 < cap) {
+            out[(*oi)++] = (char)(0xC0 | (cp >> 6));
+            out[(*oi)++] = (char)(0x80 | (cp & 0x3F));
+        }
+    } else if (cp < 0x10000) {
+        if (*oi + 3 < cap) {
+            out[(*oi)++] = (char)(0xE0 | (cp >> 12));
+            out[(*oi)++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[(*oi)++] = (char)(0x80 | (cp & 0x3F));
+        }
+    } else if (cp <= 0x10FFFF) {
+        if (*oi + 4 < cap) {
+            out[(*oi)++] = (char)(0xF0 | (cp >> 18));
+            out[(*oi)++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+            out[(*oi)++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[(*oi)++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+}
+
 static int json_parse_string_unescaped_unicode(const char *p, char *out, size_t cap, const char **next_out) {
     size_t oi = 0;
     if (!p || *p != '"' || !out || cap == 0) return 0;
@@ -647,26 +415,22 @@ static int json_parse_string_unescaped_unicode(const char *p, char *out, size_t 
         if (*p == '\\' && *(p + 1) != '\0') {
             char esc = *(p + 1);
             if (esc == 'u' && p[2] && p[3] && p[4] && p[5]) {
-                char hex[5];
-                unsigned int code;
-                hex[0] = p[2]; hex[1] = p[3]; hex[2] = p[4]; hex[3] = p[5]; hex[4] = '\0';
-                code = (unsigned int)strtoul(hex, NULL, 16);
-                p += 6;
-                if (code < 0x80) {
-                    if (oi + 1 < cap) out[oi++] = (char)code;
-                } else if (code < 0x800) {
-                    if (oi + 2 < cap) {
-                        out[oi++] = (char)(0xC0 | (code >> 6));
-                        out[oi++] = (char)(0x80 | (code & 0x3F));
+                unsigned int code = 0;
+                if (parse_hex4(p + 2, &code)) {
+                    p += 6;
+                    if (code >= 0xD800 && code <= 0xDBFF &&
+                        p[0] == '\\' && p[1] == 'u' && p[2] && p[3] && p[4] && p[5]) {
+                        unsigned int low = 0;
+                        if (parse_hex4(p + 2, &low) && low >= 0xDC00 && low <= 0xDFFF) {
+                            unsigned int cp = 0x10000 + (((code - 0xD800) << 10) | (low - 0xDC00));
+                            append_utf8(out, cap, &oi, cp);
+                            p += 6;
+                            continue;
+                        }
                     }
-                } else {
-                    if (oi + 3 < cap) {
-                        out[oi++] = (char)(0xE0 | (code >> 12));
-                        out[oi++] = (char)(0x80 | ((code >> 6) & 0x3F));
-                        out[oi++] = (char)(0x80 | (code & 0x3F));
-                    }
+                    append_utf8(out, cap, &oi, code);
+                    continue;
                 }
-                continue;
             }
             {
                 char ch = esc;

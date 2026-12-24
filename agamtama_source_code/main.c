@@ -12,9 +12,12 @@
 #include <signal.h>
 #ifdef _WIN32
   #include <ws2tcpip.h>
+  #include <stdlib.h>
 #else
   #include <arpa/inet.h>
+  #include <limits.h>
   #include <poll.h>
+  #include <stdlib.h>
   #include <sys/resource.h>
 #endif
 
@@ -26,12 +29,45 @@
   #define AGAM_NET_CLEANUP() ((void)0)
 #endif
 
+#ifndef AGAM_PUBLIC_DIR
+  #define AGAM_PUBLIC_DIR "public"
+#endif
+
 static volatile sig_atomic_t g_server_running = 1;
+static volatile AgamSocket g_server_sock_stop = AGAM_INVALID_SOCKET;
+static volatile long g_sse_loop_active = 0;
+
+static void agam_request_stop(void) {
+    AgamSocket s;
+    g_server_running = 0;
+    s = g_server_sock_stop;
+    if (s != AGAM_INVALID_SOCKET) {
+#ifdef _WIN32
+        shutdown(s, SD_BOTH);
+        closesocket(s);
+#else
+        shutdown(s, SHUT_RDWR);
+#endif
+    }
+}
 
 #ifndef _WIN32
 static void agam_handle_stop_signal(int sig) {
     (void)sig;
-    g_server_running = 0;
+    agam_request_stop();
+}
+#else
+static BOOL WINAPI agam_console_ctrl_handler(DWORD ctrl_type) {
+    switch (ctrl_type) {
+        case CTRL_C_EVENT:
+        case CTRL_BREAK_EVENT:
+        case CTRL_CLOSE_EVENT:
+        case CTRL_SHUTDOWN_EVENT:
+            agam_request_stop();
+            return TRUE;
+        default:
+            return FALSE;
+    }
 }
 #endif
 
@@ -61,12 +97,17 @@ static AgamMutex g_ip_lock;
 static int ip_adalah_loopback(const char *ip) {
     return ip && (strncmp(ip, "127.", 4) == 0 || strcmp(ip, "::1") == 0);
 }
+static int ip_valid_format(const char *ip) {
+    struct in_addr a4;
+    struct in6_addr a6;
+    if (!ip || !ip[0]) return 0;
+    return (inet_pton(AF_INET, ip, &a4) == 1) || (inet_pton(AF_INET6, ip, &a6) == 1);
+}
 static unsigned ip_hash(const char *ip) {
     unsigned h = 2166136261u;
     for (; *ip; ip++) { h ^= (unsigned char)*ip; h *= 16777619u; }
     return h;
 }
-/* return 1 = boleh (terhitung bila *counted=1), 0 = melebihi batas */
 static int ip_acquire(const char *ip, int limit, int *counted) {
     int p, ok = 1;
     unsigned h = ip_hash(ip);
@@ -219,11 +260,22 @@ static void conn_tutup(AgamConn *c) {
 }
 
 #ifdef AGAM_ENABLE_SSL
+static void agam_ssl_once_init(void) {
+    static volatile long s_inited = 0;
+    if (agam_atomic_inc32(&s_inited) == 1) {
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
+        SSL_library_init();
+        OpenSSL_add_all_algorithms();
+        SSL_load_error_strings();
+#else
+        OPENSSL_init_ssl(OPENSSL_INIT_LOAD_SSL_STRINGS | OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL);
+#endif
+    }
+}
+
 static int init_ssl_server(const char *cert_path, const char *key_path) {
     SSL_CTX *ctx;
-    SSL_library_init();
-    OpenSSL_add_all_algorithms();
-    SSL_load_error_strings();
+    agam_ssl_once_init();
 
     ctx = SSL_CTX_new(TLS_server_method());
     if (!ctx) {
@@ -233,7 +285,8 @@ static int init_ssl_server(const char *cert_path, const char *key_path) {
 
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
 
-    if (SSL_CTX_use_certificate_file(ctx, cert_path, SSL_FILETYPE_PEM) <= 0) {
+    if (SSL_CTX_use_certificate_chain_file(ctx, cert_path) <= 0 &&
+        SSL_CTX_use_certificate_file(ctx, cert_path, SSL_FILETYPE_PEM) <= 0) {
         fprintf(stderr, "Gagal memuat sertifikat SSL: %s\n", cert_path);
         ERR_print_errors_fp(stderr);
         SSL_CTX_free(ctx);
@@ -262,8 +315,10 @@ static void cleanup_ssl_server(void) {
         SSL_CTX_free(g_ssl_ctx);
         g_ssl_ctx = NULL;
     }
+#if OPENSSL_VERSION_NUMBER < 0x10100000L
     ERR_free_strings();
     EVP_cleanup();
+#endif
 }
 #endif
 
@@ -284,72 +339,103 @@ typedef struct {
 
 static SseClient g_sse_clients[AGAM_MAX_SSE_CLIENTS];
 
-/* --- FILE STATIS & SERVER HTTP / SSE MULTIPLEX --- */
-static const char *mime_dari_ekstensi(const char *path) {
-    const char *dot = strrchr(path, '.');
-    if (!dot) return "application/octet-stream";
+/* --- FILE STATIS TERISOLASI DI FOLDER public/ & SERVER HTTP / SSE MULTIPLEX --- */
+static const char *mime_dari_ekstensi_publik(const char *path) {
+    const char *dot;
+    if (!path || !path[0]) return NULL;
+    if (agam_stricmp(path, "robots.txt") == 0) return "text/plain; charset=utf-8";
+    if (agam_stricmp(path, "sitemap.xml") == 0) return "application/xml; charset=utf-8";
+    dot = strrchr(path, '.');
+    if (!dot) return NULL;
     if (agam_stricmp(dot, ".html") == 0 || agam_stricmp(dot, ".htm") == 0) return "text/html; charset=utf-8";
     if (agam_stricmp(dot, ".css") == 0)  return "text/css; charset=utf-8";
-    if (agam_stricmp(dot, ".js") == 0)   return "application/javascript; charset=utf-8";
-    if (agam_stricmp(dot, ".json") == 0) return "application/json; charset=utf-8";
+    if (agam_stricmp(dot, ".js") == 0 || agam_stricmp(dot, ".mjs") == 0) return "application/javascript; charset=utf-8";
+    if (agam_stricmp(dot, ".map") == 0)  return "application/json; charset=utf-8";
+    if (agam_stricmp(dot, ".svg") == 0)  return "image/svg+xml";
     if (agam_stricmp(dot, ".png") == 0)  return "image/png";
     if (agam_stricmp(dot, ".jpg") == 0 || agam_stricmp(dot, ".jpeg") == 0) return "image/jpeg";
     if (agam_stricmp(dot, ".gif") == 0)  return "image/gif";
     if (agam_stricmp(dot, ".webp") == 0) return "image/webp";
-    if (agam_stricmp(dot, ".svg") == 0)  return "image/svg+xml";
-    if (agam_stricmp(dot, ".ico") == 0)  return "image/x-icon";
-    if (agam_stricmp(dot, ".mp4") == 0)  return "video/mp4";
-    if (agam_stricmp(dot, ".webm") == 0) return "video/webm";
-    if (agam_stricmp(dot, ".ogg") == 0)  return "video/ogg";
-    if (agam_stricmp(dot, ".mp3") == 0)  return "audio/mpeg";
-    if (agam_stricmp(dot, ".wav") == 0)  return "audio/wav";
-    if (agam_stricmp(dot, ".pdf") == 0)  return "application/pdf";
-    if (agam_stricmp(dot, ".zip") == 0)  return "application/zip";
-    if (agam_stricmp(dot, ".txt") == 0)  return "text/plain; charset=utf-8";
-    if (agam_stricmp(dot, ".csv") == 0)  return "text/csv; charset=utf-8";
-    if (agam_stricmp(dot, ".mjs") == 0)  return "application/javascript; charset=utf-8";
-    if (agam_stricmp(dot, ".map") == 0)  return "application/json; charset=utf-8";
-    if (agam_stricmp(dot, ".xml") == 0)  return "application/xml; charset=utf-8";
     if (agam_stricmp(dot, ".avif") == 0) return "image/avif";
     if (agam_stricmp(dot, ".bmp") == 0)  return "image/bmp";
+    if (agam_stricmp(dot, ".ico") == 0)  return "image/x-icon";
     if (agam_stricmp(dot, ".woff") == 0) return "font/woff";
     if (agam_stricmp(dot, ".woff2") == 0) return "font/woff2";
     if (agam_stricmp(dot, ".ttf") == 0)  return "font/ttf";
     if (agam_stricmp(dot, ".otf") == 0)  return "font/otf";
     if (agam_stricmp(dot, ".eot") == 0)  return "application/vnd.ms-fontobject";
+    if (agam_stricmp(dot, ".mp4") == 0)  return "video/mp4";
+    if (agam_stricmp(dot, ".webm") == 0) return "video/webm";
+    if (agam_stricmp(dot, ".ogg") == 0 || agam_stricmp(dot, ".oga") == 0) return "audio/ogg";
+    if (agam_stricmp(dot, ".mp3") == 0)  return "audio/mpeg";
+    if (agam_stricmp(dot, ".wav") == 0)  return "audio/wav";
     if (agam_stricmp(dot, ".m4a") == 0)  return "audio/mp4";
-    if (agam_stricmp(dot, ".oga") == 0)  return "audio/ogg";
     if (agam_stricmp(dot, ".webmanifest") == 0) return "application/manifest+json";
-    return "application/octet-stream";
+    if (agam_stricmp(dot, ".pdf") == 0)  return "application/pdf";
+    if (agam_stricmp(dot, ".zip") == 0)  return "application/zip";
+    if (agam_stricmp(dot, ".csv") == 0)  return "text/csv; charset=utf-8";
+    return NULL; /* .agam, .db, .sqlite, .ini, .env, .log, .json mentah DITOLAK */
 }
 
 static int ekstensi_statis_aman(const char *path) {
-    static const char *ok[] = {
-        ".html", ".htm", ".css", ".js", ".mjs", ".json", ".map", ".txt", ".csv", ".xml", ".svg",
-        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".ico", ".bmp",
-        ".woff", ".woff2", ".ttf", ".otf", ".eot",
-        ".mp3", ".wav", ".ogg", ".oga", ".m4a", ".mp4", ".webm", ".pdf", ".zip", ".webmanifest", NULL
-    };
     const char *seg = path;
-    const char *dot;
-    int i;
     if (!path || !path[0]) return 0;
+    if (strchr(path, '\\') != NULL || strstr(path, "..") != NULL) return 0;
     for (;;) {
         if (*seg == '.') return 0;
-        seg = strpbrk(seg, "/\\");
+        seg = strchr(seg, '/');
         if (!seg) break;
         seg++;
     }
-    dot = strrchr(path, '.');
-    if (!dot || strpbrk(dot, "/\\")) return 0;
-    for (i = 0; ok[i]; i++) {
-        if (agam_stricmp(dot, ok[i]) == 0) return 1;
+    return mime_dari_ekstensi_publik(path) != NULL;
+}
+
+static int resolve_file_di_public(const char *rel, char *resolved_out, size_t cap, const char **mime_out) {
+    char rel_pub[AGAM_MAX_PATH];
+    char candidate[AGAM_MAX_PATH];
+    const char *mime;
+
+    if (!ekstensi_statis_aman(rel)) return 0;
+    mime = mime_dari_ekstensi_publik(rel);
+    if (!mime) return 0;
+
+    snprintf(rel_pub, sizeof(rel_pub), "%s/%s", AGAM_PUBLIC_DIR, rel);
+    if (!path_aman_di_dalam_root(rel_pub, NULL, candidate, sizeof(candidate))) return 0;
+
+#ifdef _WIN32
+    {
+        char real_root[AGAM_MAX_PATH];
+        char real_file[AGAM_MAX_PATH];
+        size_t rlen;
+        if (!_fullpath(real_root, AGAM_PUBLIC_DIR, sizeof(real_root))) return 0;
+        if (!_fullpath(real_file, candidate, sizeof(real_file))) return 0;
+        rlen = strlen(real_root);
+        if (_strnicmp(real_root, real_file, rlen) != 0) return 0;
+        if (real_file[rlen] != '\\' && real_file[rlen] != '/') return 0;
+        if (strlen(real_file) >= cap) return 0;
+        memcpy(resolved_out, real_file, strlen(real_file) + 1);
     }
-    return 0;
+#else
+    {
+        char real_root[PATH_MAX];
+        char real_file[PATH_MAX];
+        size_t rlen;
+        if (!realpath(AGAM_PUBLIC_DIR, real_root)) return 0;
+        if (!realpath(candidate, real_file)) return 0;
+        rlen = strlen(real_root);
+        if (strncmp(real_root, real_file, rlen) != 0) return 0;
+        if (real_file[rlen] != '/') return 0;
+        if (strlen(real_file) >= cap) return 0;
+        memcpy(resolved_out, real_file, strlen(real_file) + 1);
+    }
+#endif
+    if (mime_out) *mime_out = mime;
+    return 1;
 }
 
 static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
     char resolved[AGAM_MAX_PATH];
+    const char *mime = NULL;
     char hdr[4096], csp_hdr[640], cors_hdr[512], range[160] = "", inm[160] = "", extra[160] = "", etag[80];
     const char *hsts = ctx->is_https_proxy ? "Strict-Transport-Security: max-age=31536000; includeSubDomains\r\n" : "";
     uint64_t fsize = 0, fmtime = 0;
@@ -357,8 +443,7 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
     int status = 200;
     FILE *f;
 
-    if (!ekstensi_statis_aman(rel)) return 0;
-    if (!path_aman_di_dalam_root(rel, NULL, resolved, sizeof(resolved))) return 0;
+    if (!resolve_file_di_public(rel, resolved, sizeof(resolved), &mime)) return 0;
     if (!agam_is_regular_file(resolved)) return 0;
     if (!agam_file_sig(resolved, &fsize, &fmtime)) return 0;
 
@@ -409,7 +494,7 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
         "%s%s%s%s"
         "Content-Length: %lld\r\n"
         "Connection: close\r\n\r\n",
-        status, teks_status_http(status), mime_dari_ekstensi(resolved), etag,
+        status, teks_status_http(status), mime, etag,
         csp_hdr, hsts, cors_hdr, extra, len);
     conn_send(c, hdr, (int)strlen(hdr));
 
@@ -432,6 +517,8 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
             fclose(f);
         }
     }
+
+	
     return 1;
 }
 
@@ -446,6 +533,7 @@ static const char *teks_status_http(int st) {
         case 416: return "Range Not Satisfiable";
         case 429: return "Too Many Requests";
         case 501: return "Not Implemented";
+        case 504: return "Gateway Timeout";
         case 302: return "Found";
         case 400: return "Bad Request";
         case 401: return "Unauthorized";
@@ -456,17 +544,14 @@ static const char *teks_status_http(int st) {
         case 431: return "Request Header Fields Too Large";
         case 500: return "Internal Server Error";
         case 503: return "Service Unavailable";
+		case 507: return "Insufficient Storage";
         default:  return "OK";
     }
 }
 
-static void kirim_semua(AgamSocket s, const char *buf, int len) {
-    int sent = 0;
-    while (sent < len) {
-        int r = send(s, buf + sent, len - sent, 0);
-        if (r <= 0) break;
-        sent += r;
-    }
+static void kirim_respons_mentah_conn(AgamConn *c, const char *raw) {
+    if (!c || !raw) return;
+    conn_send(c, raw, (int)strlen(raw));
 }
 
 static void kirim_error_sederhana(AgamConn *c, int status, const char *pesan) {
@@ -569,6 +654,7 @@ static void sse_tutup_slot_terkunci(int idx) {
     if (g_sse_clients[idx].active) {
 #ifdef AGAM_ENABLE_SSL
         if (g_sse_clients[idx].ssl) {
+            SSL_set_quiet_shutdown(g_sse_clients[idx].ssl, 1);
             SSL_shutdown(g_sse_clients[idx].ssl);
             SSL_free(g_sse_clients[idx].ssl);
             g_sse_clients[idx].ssl = NULL;
@@ -793,6 +879,7 @@ typedef struct {
 
 static AgamThreadRet AGAM_THREAD_CALL sse_multiplex_loop_thread(AgamThreadArg lpParam) {
     (void)lpParam;
+    g_sse_loop_active = 1;
     while (g_server_running) {
         SseIoJob jobs[AGAM_MAX_SSE_CLIENTS];
         int job_count = 0;
@@ -826,11 +913,13 @@ static AgamThreadRet AGAM_THREAD_CALL sse_multiplex_loop_thread(AgamThreadArg lp
                 }
             }
 #ifndef _WIN32
-            pfds[pcount].fd = g_sse_clients[i].sock;
-            pfds[pcount].events = POLLIN | ((g_sse_clients[i].want_write && g_sse_clients[i].send_len > 0) ? POLLOUT : 0);
-            pfds[pcount].revents = 0;
-            pmap[pcount] = i;
-            pcount++;
+            if (pcount < AGAM_MAX_SSE_CLIENTS) {
+                pfds[pcount].fd = g_sse_clients[i].sock;
+                pfds[pcount].events = POLLIN | ((g_sse_clients[i].want_write && g_sse_clients[i].send_len > 0) ? POLLOUT : 0);
+                pfds[pcount].revents = 0;
+                pmap[pcount] = i;
+                pcount++;
+            }
 #else
             FD_SET(g_sse_clients[i].sock, &readfds);
             if (g_sse_clients[i].sock > maxfd) maxfd = g_sse_clients[i].sock;
@@ -866,6 +955,9 @@ static AgamThreadRet AGAM_THREAD_CALL sse_multiplex_loop_thread(AgamThreadArg lp
                 memset(&jobs[job_count], 0, sizeof(SseIoJob));
                 jobs[job_count].slot = idx;
                 jobs[job_count].sock = g_sse_clients[idx].sock;
+#ifdef AGAM_ENABLE_SSL
+                jobs[job_count].ssl = g_sse_clients[idx].ssl;
+#endif
                 jobs[job_count].close_slot = 1;
                 job_count++;
                 continue;
@@ -987,6 +1079,7 @@ static AgamThreadRet AGAM_THREAD_CALL sse_multiplex_loop_thread(AgamThreadArg lp
         }
         agam_mutex_unlock(&g_sse_lock);
     }
+    g_sse_loop_active = 0;
     return AGAM_THREAD_RET(0);
 }
 
@@ -1136,7 +1229,7 @@ static int baca_request_lengkap(AgamConn *c, AgamContext *ctx) {
                 snprintf(real_ip, sizeof(real_ip), "%s", last ? last + 1 : xff);
                 trim_inplace(real_ip);
             }
-            if (real_ip[0] != '\0' && strspn(real_ip, "0123456789abcdefABCDEF:.") == strlen(real_ip)) {
+            if (ip_valid_format(real_ip)) {
                 snprintf(ctx->client_ip, sizeof(ctx->client_ip), "%s", real_ip);
             }
         }
@@ -1177,6 +1270,29 @@ static int baca_request_lengkap(AgamConn *c, AgamContext *ctx) {
         }
     }
     return 1;
+}
+
+/* Channel "global" dan "publik-*" terbuka. Channel lain harus terdaftar
+ * di session "sse_channels" (dipisah koma), diisi oleh skrip setelah login. */
+static int sse_channel_diizinkan(AgamContext *ctx, const char *ch) {
+    char sid[128] = "";
+    char daftar[1024] = "";
+    const char *p;
+    size_t n = strlen(ch);
+
+    if (strcmp(ch, "global") == 0 || strncmp(ch, "publik-", 7) == 0) return 1;
+
+    ambil_cookie_val(ctx->req_buf, "AGAM_SESSID", sid, sizeof(sid));
+    if (sid[0] == '\0') return 0;
+
+    session_get_helper(ctx, "sse_channels", daftar, sizeof(daftar));
+    for (p = daftar; *p; ) {
+        size_t len = strcspn(p, ",");
+        if (len == n && strncmp(p, ch, n) == 0) return 1;
+        p += len;
+        if (*p == ',') p++;
+    }
+    return 0;
 }
 
 static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam) {
@@ -1243,6 +1359,10 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
         char ch[64] = "global";
         ambil_query_str(ctx->req_buf, "channel", ch, sizeof(ch));
         if (strcmp(ch, "global") == 0) ambil_query_str(ctx->req_buf, "room", ch, sizeof(ch));
+        if (!sse_channel_diizinkan(ctx, ch)) {
+            kirim_error_sederhana(c, 403, "Channel ini tidak diizinkan");
+            agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
+        }
         sse_tambah_klien(c, ch, ctx);
         agam_ctx_destroy(ctx); worker_keluar(c); return AGAM_THREAD_RET(0);
     }
@@ -1258,6 +1378,9 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
                 jalankan_file_agam(ctx, rel);
             } else if (kirim_file_statis(c, ctx, rel)) {
                 agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
+            } else if (dot && mime_dari_ekstensi_publik(rel) == NULL) {
+                ctx->http_status = 404;
+                tambah_html(ctx, "<h1>404 - Tidak Ditemukan</h1>");
             } else {
                 char try_agam[300];
                 snprintf(try_agam, sizeof(try_agam), "%s.agam", rel);
@@ -1271,7 +1394,7 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
         escape_html_str(ctx->runtime_err, safe_err, sizeof(safe_err));
         ctx->html_len = 0;
         if (ctx->html_buf) ctx->html_buf[0] = '\0';
-        ctx->http_status = (ctx->http_status == 429) ? 429 : 500;
+        if (ctx->http_status != 429 && ctx->http_status != 504 && ctx->http_status != 507) ctx->http_status = 500;
         if (ctx->is_json) {
             char jerr[1280];
             snprintf(jerr, sizeof(jerr), "{\"ok\":false,\"error\":\"%s\"}", escape_json_arena(&ctx->arena, ctx->runtime_err));
@@ -1308,7 +1431,10 @@ static AgamThreadRet AGAM_THREAD_CALL daily_scheduler_thread(AgamThreadArg lpPar
         time_t now_t;
         struct tm tm_now;
         char today_str[16];
-        agam_sleep_ms(15000);
+        int s;
+        for (s = 0; s < 30 && g_server_running; s++) {
+            agam_sleep_ms(500);
+        }
         if (!g_server_running) break;
         agam_get_config_snapshot(&cfg);
         if (!cfg.cron_aktif) continue;
@@ -1357,11 +1483,14 @@ int main(void) {
     signal(SIGPIPE, SIG_IGN);
     signal(SIGINT, agam_handle_stop_signal);
     signal(SIGTERM, agam_handle_stop_signal);
+#else
+    SetConsoleCtrlHandler(agam_console_ctrl_handler, TRUE);
 #endif
 
     agam_get_config_snapshot(&cfg);
     agam_sem_init(&g_worker_sem, cfg.max_workers, AGAM_MAX_WORKERS);
     agam_mkdir(AGAM_SESSION_DIR);
+    agam_mkdir(AGAM_PUBLIC_DIR);
     agam_mkdir(cfg.upload_dir);
     bersihkan_session_kedaluwarsa(cfg.session_ttl_sec);
     last_sess_gc_ms = agam_tick_ms();
@@ -1387,6 +1516,7 @@ int main(void) {
 
     server_sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (server_sock == AGAM_INVALID_SOCKET) { printf("Gagal membuat socket server.\n"); AGAM_NET_CLEANUP(); return 1; }
+    g_server_sock_stop = server_sock;
 
     {
         int opt = 1;
@@ -1399,6 +1529,7 @@ int main(void) {
     if (cfg.bind_address[0] != '\0' && strcmp(cfg.bind_address, "0.0.0.0") != 0) {
         if (inet_pton(AF_INET, cfg.bind_address, &addr.sin_addr) != 1) {
             printf("bind_address tidak valid: %s\n", cfg.bind_address);
+            g_server_sock_stop = AGAM_INVALID_SOCKET;
             agam_close_socket(server_sock); AGAM_NET_CLEANUP(); return 1;
         }
     }
@@ -1406,10 +1537,12 @@ int main(void) {
 
     if (bind(server_sock, (struct sockaddr *)&addr, sizeof(addr)) == AGAM_SOCKET_ERROR) {
         printf("Gagal bind ke port %d.\n", cfg.port);
+        g_server_sock_stop = AGAM_INVALID_SOCKET;
         agam_close_socket(server_sock); AGAM_NET_CLEANUP(); return 1;
     }
     if (listen(server_sock, SOMAXCONN) == AGAM_SOCKET_ERROR) {
         printf("Gagal listen pada port %d.\n", cfg.port);
+        g_server_sock_stop = AGAM_INVALID_SOCKET;
         agam_close_socket(server_sock); AGAM_NET_CLEANUP(); return 1;
     }
 
@@ -1460,10 +1593,9 @@ int main(void) {
         if (cs == AGAM_INVALID_SOCKET) { agam_sleep_ms(5); continue; }
 
         now_ms = agam_tick_ms();
-        if ((now_ms - last_sess_gc_ms) >= 60000 && !g_gc_running) {
+        if ((now_ms - last_sess_gc_ms) >= 60000 && agam_atomic_inc32(&g_gc_running) == 1) {
             agam_get_config_snapshot(&cfg);
             g_gc_ttl = cfg.session_ttl_sec;
-            g_gc_running = 1;
             if (!agam_thread_spawn_detached(sess_gc_thread, NULL)) g_gc_running = 0;
             last_sess_gc_ms = now_ms;
         }
@@ -1472,20 +1604,26 @@ int main(void) {
         agam_get_config_snapshot(&cfg);
         if (cfg.max_conn_per_ip > 0 && !ip_adalah_loopback(ipbuf)) {
             if (!ip_acquire(ipbuf, cfg.max_conn_per_ip, &counted)) {
+                AgamConn tmp_c;
                 const char *lim =
                     "HTTP/1.1 429 Too Many Requests\r\nContent-Type: text/plain; charset=utf-8\r\n"
                     "Content-Length: 39\r\nConnection: close\r\n\r\nTerlalu banyak koneksi dari alamat ini.\r\n";
-                kirim_semua(cs, lim, (int)strlen(lim));
+                memset(&tmp_c, 0, sizeof(tmp_c));
+                tmp_c.sock = cs;
+                kirim_respons_mentah_conn(&tmp_c, lim);
                 agam_close_socket(cs);
                 continue;
             }
         }
 
         if (!agam_sem_wait_ms(&g_worker_sem, 50)) {
+            AgamConn tmp_c;
             const char *busy =
                 "HTTP/1.1 503 Service Unavailable\r\nContent-Type: text/plain; charset=utf-8\r\n"
                 "Retry-After: 2\r\nContent-Length: 22\r\nConnection: close\r\n\r\nServer sedang sibuk.\r\n";
-            kirim_semua(cs, busy, (int)strlen(busy));
+            memset(&tmp_c, 0, sizeof(tmp_c));
+            tmp_c.sock = cs;
+            kirim_respons_mentah_conn(&tmp_c, busy);
             agam_close_socket(cs);
             if (counted) ip_release(ipbuf);
             continue;
@@ -1508,8 +1646,16 @@ int main(void) {
     }
 
     g_server_running = 0;
+    g_server_sock_stop = AGAM_INVALID_SOCKET;
     agam_close_socket(server_sock);
-    agam_sleep_ms(300);
+
+    {
+        int wait_loop = 0;
+        while (g_sse_loop_active && wait_loop < 40) {
+            agam_sleep_ms(25);
+            wait_loop++;
+        }
+    }
 
     agam_mutex_lock(&g_sse_lock);
     {
