@@ -409,7 +409,9 @@
       <li><strong>Retensi file &amp; SMTP:</strong> Jalankan <code>hapus_file_tgl(..., 1)</code> (<code>dry_run</code>) sebelum <code>0</code> untuk menghindari salah hapus. Simpan kredensial SMTP di konfigurasi/environment variable.</li>
       <li><strong>Polling tugas latar belakang:</strong> Pisahkan trigger (<code>mulai_job.agam</code>) dan polling/tunggu (<code>cek_job.agam</code>) agar request HTTP tidak memblokir worker lebih lama dari yang dibutuhkan.</li>
       <li><strong>Sesi hanya dibuat bila dipakai:</strong> Halaman tanpa kata <code>session</code>/<code>csrf</code> tidak membuat file sesi. Hindari memanggil fungsi sesi di endpoint publik/API IoT.</li>
-      <li><strong>File statis &amp; upload:</strong> File <code>.pem</code>, <code>.env</code>, <code>.sql</code>, <code>.bak</code>, <code>.ini</code>, <code>.agam</code>, <code>.log</code> dan berawalan titik tidak bisa diunduh langsung. Ekstensi berbahaya (<code>html</code>, <code>svg</code>, <code>js</code>, <code>xml</code>, <code>php</code>, <code>sh</code>, <code>exe</code>, <code>agam</code>, dll.) selalu ditolak saat upload.</li>
+      <li><strong>File statis &amp; download:</strong> Hanya tipe web umum (html, css, js, json, gambar, font, audio/video, pdf, zip, csv, dst.) yang bisa diakses langsung dari <code>AGAM_PUBLIC_DIR</code>. <em>Perhatian:</em> <code>kirim_file_statis</code> pada <code>main.c</code> v3.6.0 tidak lagi menyisipkan <code>Content-Disposition: attachment</code> otomatis untuk PDF/ZIP/CSV; jika butuh paksaan unduh, atur header di skrip <code>.agam</code> atau reverse proxy. File <code>.pem</code>, <code>.env</code>, <code>.sql</code>, <code>.bak</code>, <code>.ini</code>, <code>.agam</code>, <code>.log</code> dan berawalan titik tidak bisa diunduh langsung.</li>
+      <li><strong>Export CSV dinamis (<code>.agam</code>):</strong> Untuk fitur export seperti <code>sqlite_admin.agam</code>, pastikan memakai header unduhan (<code>Content-Type: text/csv; charset=utf-8</code> dan <code>Content-Disposition: attachment</code>), quoting nilai kolom (<code>"</code> -&gt; <code>""</code>), serta validasi <code>rids</code> (hanya digit dan koma) pada <code>scope=selected</code>.</li>
+      <li><strong>Upload:</strong> Ekstensi berbahaya (<code>html</code>, <code>svg</code>, <code>js</code>, <code>xml</code>, <code>php</code>, <code>sh</code>, <code>exe</code>, <code>agam</code>, dll.) selalu ditolak walau tercantum di <code>upload_allowed_ext</code>.</li>
     </ul>
   </section>
 
@@ -592,14 +594,14 @@
     <ul>
       <li><code>siarkan "&lt;channel&gt;" &lt;pesan&gt;</code> — channel hanya <code>[a-zA-Z0-9_.-:]</code>, maks 63 karakter; prefix <code>log:</code> tertutup kecuali <code>sse_allow_log_channel = 1</code>.</li>
       <li><code>siarkan_event "&lt;channel&gt;" "&lt;event_name&gt;" &lt;pesan&gt;</code> — hanya bentuk statement tanpa koma yang valid; bentuk fungsi <code>siarkan_event(ch, ev, pesan)</code> mengirim pesan kosong tanpa nama event.</li>
-      <li>Klien terhubung ke <code>/events?channel=&lt;nama&gt;</code>.</li>
+      <li>Klien terhubung ke <code>/events?channel=&lt;nama&gt;</code>. Pada varian orchestrator dengan otorisasi channel (<code>main (1).c</code>), channel selain <code>global</code> dan <code>publik-*</code> mewajibkan cookie <code>AGAM_SESSID</code> serta nama channel terdaftar di session <code>sse_channels</code> (dipisah koma); jika tidak lolos, server mengembalikan <code>403</code>.</li>
       <li>Log: <code>tulis_log(file_log, teks)</code> (menimpa), <code>tambah_log(file_log, teks)</code> (append), <code>daftar_log([folder])</code>, <code>baca_ekor_log(file_log, [maks_baris])</code>.</li>
     </ul>
   </section>
 
   <section id="async-task">
     <h2>11b. Async Task Non-Blocking <span class="badge-new">Baru</span></h2>
-    <p>Modul <code>agam_async_task.h</code> / <code>agam_async_task.c</code> diintegrasikan ke <code>agam_vm.c</code> (lewat <code>agam_async_eval_builtin</code>) dan <code>main.c</code> (<code>agam_async_init()</code> saat startup dan <code>agam_async_shutdown()</code> saat keluar) agar tugas latar belakang berjalan non-blocking dari request HTTP.</p>
+    <p>Modul <code>agam_async_task.h</code> / <code>agam_async_task.c</code> diintegrasikan ke <code>agam_vm.c</code> (lewat <code>agam_async_eval_builtin</code>) dan <code>main.c</code> (<code>agam_async_init()</code> saat startup; pembersihan <code>agam_async_shutdown()</code> bila sudah dipasang di <code>main.c</code> build aktif) agar tugas latar belakang berjalan non-blocking dari request HTTP.</p>
     <table>
       <thead>
         <tr>
@@ -773,7 +775,7 @@ void kirimTelemetry(float suhu, float hum) {
 
   <section id="ini">
     <h2>15. Konfigurasi Server (<code>agam.ini</code>), Build &amp; Hot-Reload</h2>
-    <p>Perubahan <code>agam.ini</code> langsung aktif otomatis (<em>hot-reload</em>) <strong>kecuali</strong> <code>port</code>, <code>bind_address</code>, <code>max_workers</code>, dan sertifikat SSL/TLS. Parameter keamanan &amp; runtime penting meliputi <code>pbkdf2_iterations</code>, <code>url_allow_private</code>, <code>sse_allow_log_channel</code>, <code>ssl_enable</code>, <code>mysql_*</code>, dan <code>ai_*</code>.</p>
+    <p>Perubahan <code>agam.ini</code> langsung aktif otomatis (<em>hot-reload</em>) <strong>kecuali</strong> <code>port</code>, <code>bind_address</code>, <code>max_workers</code>, dan sertifikat SSL/TLS. Pada Windows, handler konsol <code>SetConsoleCtrlHandler</code> sudah aktif di <code>main.c</code>; penghentian server menutup seluruh slot SSE aktif secara berurutan setelah jeda singkat, lalu membersihkan SSL (dan <code>agam_async_shutdown()</code> bila diaktifkan di <code>main.c</code>). Parameter keamanan &amp; runtime penting meliputi <code>pbkdf2_iterations</code>, <code>url_allow_private</code>, <code>sse_allow_log_channel</code>, <code>ssl_enable</code>, <code>mysql_*</code>, dan <code>ai_*</code>.</p>
 <pre>gcc -O2 -Wall -D_WIN32_WINNT=0x0601 -DAGAM_ENABLE_SSL -DAGAM_ENABLE_MYSQL ^
   -Iopenssl-4.1.0/include ^
   -I"C:\TDM-GCC-64_v2\proyek 01\proyek\agamtama 4.1\linux_port\curl-main\include" ^
