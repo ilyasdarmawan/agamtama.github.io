@@ -478,6 +478,10 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
 
     if (status == 206) snprintf(extra, sizeof(extra), "Content-Range: bytes %lld-%lld/%llu\r\n", start, end, (unsigned long long)fsize);
     else if (status == 416) snprintf(extra, sizeof(extra), "Content-Range: bytes */%llu\r\n", (unsigned long long)fsize);
+    
+	const char *cache_ctl = (strncmp(mime, "video/", 6) == 0)
+        ? "public, max-age=3600"
+        : "no-cache";
 
     bangun_csp(csp_hdr, sizeof(csp_hdr));
     bangun_header_cors(ctx, cors_hdr, sizeof(cors_hdr));
@@ -486,7 +490,7 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
         "Content-Type: %s\r\n"
         "Accept-Ranges: bytes\r\n"
         "ETag: %s\r\n"
-        "Cache-Control: no-cache\r\n"
+        "Cache-Control: %s\r\n"
         "X-Content-Type-Options: nosniff\r\n"
         "X-Frame-Options: SAMEORIGIN\r\n"
         "Referrer-Policy: strict-origin-when-cross-origin\r\n"
@@ -494,12 +498,12 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
         "%s%s%s%s"
         "Content-Length: %lld\r\n"
         "Connection: close\r\n\r\n",
-        status, teks_status_http(status), mime, etag,
-        csp_hdr, hsts, cors_hdr, extra, len);
+        status, teks_status_http(status), mime, etag, cache_ctl,
+        csp_hdr, hsts, cors_hdr, extra, (long long)len);
     conn_send(c, hdr, (int)strlen(hdr));
 
     if (len > 0 && !ctx->is_head_request) {
-        char buf[65536];
+        char buf[131072];
         long long remaining = len;
         AgamTickMs t0 = agam_tick_ms();
         f = fopen(resolved, "rb");
