@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Manual Referensi Lengkap Agamtama Engine 3.6+ (Async Task, RAG, Retensi File &amp; SMTP)</title>
+<title>Manual Referensi Lengkap Agamtama Engine 3.6+ (Async Task, WebSocket, RAG, Retensi File &amp; SMTP)</title>
 <style>
   :root {
     --bg: #f8fafc;
@@ -208,6 +208,7 @@
   <a href="#analitik">10. Analitik Data, RAG &amp; Dual-LLM</a>
   <a href="#sse">11. Real-Time SSE, HTTPS &amp; Log Watcher</a>
   <a href="#async-task">11b. Async Task Non-Blocking</a>
+  <a href="#ws">11c. WebSocket Real-Time (/ws)</a>
   <a href="#cron-iot">12. Cron Harian &amp; Integrasi IoT</a>
   <h3>Referensi Exhaustive</h3>
   <a href="#statement">13. Semua Perintah (Statement)</a>
@@ -220,8 +221,8 @@
 
 <main>
   <header class="top">
-    <h1>Manual Referensi Agamtama Engine 3.6+ (Update RAG, Dual-LLM, Retensi File &amp; SMTP)</h1>
-    <p>Dokumentasi lengkap seluruh perintah (<em>statement</em>), fungsi <em>built-in</em>, Bytecode VM, <strong>Async Task non-blocking</strong> (<code>agam_async_task.c</code>), fixed-point 64-bit, tanggal &amp; zona waktu <code>Asia/Jakarta</code> (WIB), SQLite3 WAL &amp; MySQL/MariaDB, Session/CSRF, HTTPS/TLS, Analitik Lokal (RAB vs RAP &amp; Penjualan), Chatbot FAQ, <strong>RAG File/DB</strong> &amp; <strong>Dual-LLM</strong> (<code>agam_ai_analitik.c</code>), <strong>Retensi File Tanggal</strong> (<code>hapus_file_tgl</code>), <strong>SMTP Email</strong> (<code>agam_smtp.c</code>), Cron Harian, Log Watcher, Server-Sent Events (SSE), serta integrasi IoT/ESP32.</p>
+    <h1>Manual Referensi Agamtama Engine 3.6+ (Update WebSocket, RAG, Dual-LLM, Retensi File &amp; SMTP)</h1>
+    <p>Dokumentasi lengkap seluruh perintah (<em>statement</em>), fungsi <em>built-in</em>, Bytecode VM, <strong>WebSocket RFC 6455</strong> (<code>agam_ws.c</code>), <strong>Async Task non-blocking</strong> (<code>agam_async_task.c</code>), fixed-point 64-bit, tanggal &amp; zona waktu <code>Asia/Jakarta</code> (WIB), SQLite3 WAL &amp; MySQL/MariaDB, Session/CSRF, HTTPS/TLS, Analitik Lokal (RAB vs RAP &amp; Penjualan), Chatbot FAQ, <strong>RAG File/DB</strong> &amp; <strong>Dual-LLM</strong> (<code>agam_ai_analitik.c</code>), <strong>Retensi File Tanggal</strong> (<code>hapus_file_tgl</code>), <strong>SMTP Email</strong> (<code>agam_smtp.c</code>), Cron Harian, Log Watcher, Server-Sent Events (SSE), serta integrasi IoT/ESP32.</p>
     <a class="back-link" href="/">← Kembali ke Halaman Utama (index.agam)</a>
   </header>
 
@@ -401,7 +402,7 @@
   <section id="aturan-sintaks">
     <h2>5b. Aturan Penulisan Perintah &amp; Pola Efektif <span class="badge-new">Penting</span></h2>
     <ul>
-      <li><strong>Statement vs Fungsi:</strong> Perintah berbentuk statement (<code>session_set</code>, <code>set_cookie</code>, <code>db_kueri</code>, <code>db_ambil</code>, <code>siarkan</code>, <code>siarkan_event</code>, <code>ambil_query</code>, dst.) memisahkan argumen dengan <strong>SPASI, TANPA KOMA</strong> (contoh: <code>session_set "u" "budi"</code>). Memakai koma dapat membuat argumen kedua hilang/kosong tanpa error. Fungsi (diikuti kurung) memakai <strong>KOMA</strong>: <code>kirim_json(url, data)</code>.</li>
+      <li><strong>Statement vs Fungsi:</strong> Perintah berbentuk statement (<code>session_set</code>, <code>set_cookie</code>, <code>db_kueri</code>, <code>db_ambil</code>, <code>siarkan</code>, <code>siarkan_event</code>, <code>ambil_query</code>, dst.) memisahkan argumen dengan <strong>SPASI, TANPA KOMA</strong> (contoh: <code>session_set "u" "budi"</code>). Memakai koma dapat membuat argumen kedua hilang/kosong tanpa error. Fungsi (diikuti kurung) memakai <strong>KOMA</strong>: <code>kirim_json(url, data)</code>, <code>ws_siarkan(pesan)</code>.</li>
       <li><strong>Paging:</strong> <code>total_hal = (total_baris + per_hal - 1) / per_hal</code> (jika <code>total_baris &gt; 0</code>, selain itu <code>1</code>); <code>offset_sql = hal * per_hal</code> (indeks <code>0</code>-based).</li>
       <li><strong>Query dinamis aman:</strong> Gunakan <code>db_jalan_param</code> / <code>db_kueri_param</code> dengan <code>?</code> untuk nilai. Untuk nama tabel/kolom dinamis, gunakan daftar putih (<code>cari_indeks(["produk", "stok"], nama) &gt;= 0</code>).</li>
       <li><strong>Pembulatan pajak &amp; persentase:</strong> Untuk perhitungan pajak, PPh, margin, atau persentase sensitif, utamakan <code>fp_persen</code> dan <code>fp_kali_bagi</code> (fixed-point 64-bit) daripada <code>float</code> + <code>bulatkan</code>.</li>
@@ -409,7 +410,7 @@
       <li><strong>Retensi file &amp; SMTP:</strong> Jalankan <code>hapus_file_tgl(..., 1)</code> (<code>dry_run</code>) sebelum <code>0</code> untuk menghindari salah hapus. Simpan kredensial SMTP di konfigurasi/environment variable.</li>
       <li><strong>Polling tugas latar belakang:</strong> Pisahkan trigger (<code>mulai_job.agam</code>) dan polling/tunggu (<code>cek_job.agam</code>) agar request HTTP tidak memblokir worker lebih lama dari yang dibutuhkan.</li>
       <li><strong>Sesi hanya dibuat bila dipakai:</strong> Halaman tanpa kata <code>session</code>/<code>csrf</code> tidak membuat file sesi. Hindari memanggil fungsi sesi di endpoint publik/API IoT.</li>
-      <li><strong>File statis &amp; download:</strong> Hanya tipe web umum (html, css, js, json, gambar, font, audio/video, pdf, zip, csv, dst.) yang bisa diakses langsung dari <code>AGAM_PUBLIC_DIR</code>. <em>Perhatian:</em> <code>kirim_file_statis</code> pada <code>main.c</code> v3.6.0 tidak lagi menyisipkan <code>Content-Disposition: attachment</code> otomatis untuk PDF/ZIP/CSV; jika butuh paksaan unduh, atur header di skrip <code>.agam</code> atau reverse proxy. File <code>.pem</code>, <code>.env</code>, <code>.sql</code>, <code>.bak</code>, <code>.ini</code>, <code>.agam</code>, <code>.log</code> dan berawalan titik tidak bisa diunduh langsung.</li>
+      <li><strong>File statis &amp; download:</strong> Hanya tipe web umum (html, css, js, json, gambar, font, audio/video, pdf, zip, csv, dst.) yang bisa diakses langsung dari <code>AGAM_PUBLIC_DIR</code> (<code>public/</code>). <em>Perhatian:</em> <code>kirim_file_statis</code> pada <code>main.c</code> v3.6.0 tidak lagi menyisipkan <code>Content-Disposition: attachment</code> otomatis untuk PDF/ZIP/CSV; jika butuh paksaan unduh, atur header di skrip <code>.agam</code> atau reverse proxy. File <code>.pem</code>, <code>.env</code>, <code>.sql</code>, <code>.bak</code>, <code>.ini</code>, <code>.agam</code>, <code>.log</code> dan berawalan titik tidak bisa diunduh langsung.</li>
       <li><strong>Export CSV dinamis (<code>.agam</code>):</strong> Untuk fitur export seperti <code>sqlite_admin.agam</code>, pastikan memakai header unduhan (<code>Content-Type: text/csv; charset=utf-8</code> dan <code>Content-Disposition: attachment</code>), quoting nilai kolom (<code>"</code> -&gt; <code>""</code>), serta validasi <code>rids</code> (hanya digit dan koma) pada <code>scope=selected</code>.</li>
       <li><strong>Upload:</strong> Ekstensi berbahaya (<code>html</code>, <code>svg</code>, <code>js</code>, <code>xml</code>, <code>php</code>, <code>sh</code>, <code>exe</code>, <code>agam</code>, dll.) selalu ditolak walau tercantum di <code>upload_allowed_ext</code>.</li>
     </ul>
@@ -594,7 +595,7 @@
     <ul>
       <li><code>siarkan "&lt;channel&gt;" &lt;pesan&gt;</code> — channel hanya <code>[a-zA-Z0-9_.-:]</code>, maks 63 karakter; prefix <code>log:</code> tertutup kecuali <code>sse_allow_log_channel = 1</code>.</li>
       <li><code>siarkan_event "&lt;channel&gt;" "&lt;event_name&gt;" &lt;pesan&gt;</code> — hanya bentuk statement tanpa koma yang valid; bentuk fungsi <code>siarkan_event(ch, ev, pesan)</code> mengirim pesan kosong tanpa nama event.</li>
-      <li>Klien terhubung ke <code>/events?channel=&lt;nama&gt;</code>. Pada varian orchestrator dengan otorisasi channel (<code>main (1).c</code>), channel selain <code>global</code> dan <code>publik-*</code> mewajibkan cookie <code>AGAM_SESSID</code> serta nama channel terdaftar di session <code>sse_channels</code> (dipisah koma); jika tidak lolos, server mengembalikan <code>403</code>.</li>
+      <li>Klien terhubung ke <code>/events?channel=&lt;nama&gt;</code>. Pada varian orchestrator dengan otorisasi channel (<code>main.c</code>), channel selain <code>global</code> dan <code>publik-*</code> mewajibkan cookie <code>AGAM_SESSID</code> serta nama channel terdaftar di session <code>sse_channels</code> (dipisah koma); jika tidak lolos, server mengembalikan <code>403</code>.</li>
       <li>Log: <code>tulis_log(file_log, teks)</code> (menimpa), <code>tambah_log(file_log, teks)</code> (append), <code>daftar_log([folder])</code>, <code>baca_ekor_log(file_log, [maks_baris])</code>.</li>
     </ul>
   </section>
@@ -642,21 +643,59 @@
   // cek_job.agam — polling atau tunggu hasil berdasarkan query ?id=...&amp;mode=tunggu
   var job_id = ""
   var mode = ""
-  ambil_query("id", job_id)
-  ambil_query("mode", mode)
+  ambil_query "id" ke job_id
+  ambil_query "mode" ke mode
 
-  if trim(job_id) == "" {
+  if trim(job_id) == "" then
     respon json {"ok": 0, "error": "parameter id wajib"}
-  } else {
-    if mode == "tunggu" {
+  else
+    if mode == "tunggu" then
       let hasil = tunggu_tugas(job_id, 10000)
       respon json {"ok": 1, "mode": "tunggu", "id": job_id, "hasil": hasil}
-    } else {
+    else
       let st = status_tugas(job_id)
       respon json {"ok": 1, "mode": "poll", "id": job_id, "status": st}
-    }
-  }
+    end if
+  end if
 @]</pre>
+  </section>
+
+  <section id="ws">
+    <h2>11c. WebSocket Real-Time (<code>/ws</code>) <span class="badge-new">Baru</span></h2>
+    <p>Modul <code>agam_ws.h</code> / <code>agam_ws.c</code> menambahkan dukungan WebSocket (RFC 6455) untuk <code>ws://</code> maupun <code>wss://</code> (terintegrasi dengan <code>AgamConn</code> &amp; OpenSSL di <code>main.c</code>) <strong>tanpa menghilangkan</strong> HTTP biasa, file statis <code>public/</code>, maupun SSE (<code>/events</code>).</p>
+    <table>
+      <thead>
+        <tr>
+          <th>Endpoint / Fungsi</th>
+          <th>Keterangan</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>/ws</code></td>
+          <td>Endpoint upgrade WebSocket pada <code>main.c</code>; menangani handshake <code>101 Switching Protocols</code>, <em>ping/pong</em>, <em>close</em>, dan <em>broadcast</em> antar klien aktif.</td>
+        </tr>
+        <tr>
+          <td><code>ws_siarkan(pesan)</code></td>
+          <td>Menyiarkan string atau Map/List (otomatis diserialisasi ke JSON) ke seluruh klien WebSocket aktif. Mengembalikan jumlah klien yang berhasil dikirimi frame.</td>
+        </tr>
+        <tr>
+          <td><code>ws_kirim_event(event_name, data)</code></td>
+          <td>Membungkus payload ke format <code>{"event": "...", "data": ...}</code> dan menyiarkannya ke seluruh klien WebSocket aktif.</td>
+        </tr>
+      </tbody>
+    </table>
+<pre>[@agam
+  // Contoh di skrip .agam
+  var total = ws_siarkan({"tipe": "stok", "pesan": "Update katalog"})
+  var ok = ws_kirim_event("notifikasi", "Invoice baru masuk")
+  respon json {"ws_terkirim": total, "event_terkirim": ok}
+@]</pre>
+<pre>// Contoh di sisi browser (HTML / JS)
+const proto = location.protocol === "https:" ? "wss:" : "ws:";
+const ws = new WebSocket(`${proto}//${location.host}/ws`);
+ws.onmessage = (e) =&gt; console.log("WS:", e.data);
+ws.send("halo dari browser");</pre>
   </section>
 
   <section id="cron-iot">
@@ -692,6 +731,7 @@ void kirimTelemetry(float suhu, float hum) {
       <li><strong>Analitik, RAG &amp; Dual-LLM:</strong> <code>analitik_rab_rap</code>, <code>analitik_penjualan</code>, <code>chatbot_lokal</code>, <code>ambil_konteks_rag</code>, <code>tanya_llm</code>, <code>tanya_llm_dual</code>.</li>
       <li><strong>Retensi File &amp; Email SMTP:</strong> <code>hapus_file_tgl</code>, <code>kirim_email_smtp</code>.</li>
       <li><strong>Async Task:</strong> <code>mulai_tugas</code>, <code>status_tugas</code>, <code>tunggu_tugas</code>, <code>hapus_tugas</code>.</li>
+      <li><strong>WebSocket (<code>/ws</code>):</strong> <code>ws_siarkan</code>, <code>ws_kirim_event</code>.</li>
       <li><strong>List &amp; Map:</strong> <code>panjang</code>, <code>tambah</code>, <code>hapus_indeks</code>, <code>sisip_indeks</code> (mutasi di tempat), <code>balik</code>, <code>urutkan</code> (mengembalikan list baru), <code>cari_indeks</code> (<code>-1</code> jika tidak ada), <code>kunci_map</code>, <code>ada_kunci</code>.</li>
       <li><strong>String &amp; JSON:</strong> <code>ke_int</code>, <code>ke_float</code>, <code>ke_string</code>, <code>trim</code>, <code>potong</code>, <code>ganti</code>, <code>pecah</code>, <code>gabung</code>, <code>huruf_besar</code>, <code>huruf_kecil</code>, <code>ke_json</code>, <code>escape_json</code>, <code>bersih_sql</code> (hanya menggandakan <code>'</code>, bukan untuk nama tabel/kolom).</li>
       <li><strong>Matematika, Fixed-Point, Waktu &amp; ID:</strong> <code>mutlak</code>, <code>pangkat</code> (int jika muat 64-bit, else float), <code>akar</code>, <code>bulatkan</code> (tanpa desimal menghasilkan int 64-bit), <code>acak</code>, <code>fp_kali_bagi</code>, <code>fp_persen</code>, <code>waktu_unix</code>, <code>tgl_wib</code>, <code>tambah_hari_wib</code>, <code>tambah_bulan_wib</code>, <code>selisih_hari_wib</code>, <code>uuid_acak</code>.</li>
@@ -775,13 +815,13 @@ void kirimTelemetry(float suhu, float hum) {
 
   <section id="ini">
     <h2>15. Konfigurasi Server (<code>agam.ini</code>), Build &amp; Hot-Reload</h2>
-    <p>Perubahan <code>agam.ini</code> langsung aktif otomatis (<em>hot-reload</em>) <strong>kecuali</strong> <code>port</code>, <code>bind_address</code>, <code>max_workers</code>, dan sertifikat SSL/TLS. Pada Windows, handler konsol <code>SetConsoleCtrlHandler</code> sudah aktif di <code>main.c</code>; penghentian server menutup seluruh slot SSE aktif secara berurutan setelah jeda singkat, lalu membersihkan SSL (dan <code>agam_async_shutdown()</code> bila diaktifkan di <code>main.c</code>). Parameter keamanan &amp; runtime penting meliputi <code>pbkdf2_iterations</code>, <code>url_allow_private</code>, <code>sse_allow_log_channel</code>, <code>ssl_enable</code>, <code>mysql_*</code>, dan <code>ai_*</code>.</p>
+    <p>Perubahan <code>agam.ini</code> langsung aktif otomatis (<em>hot-reload</em>) <strong>kecuali</strong> <code>port</code>, <code>bind_address</code>, <code>max_workers</code>, dan sertifikat SSL/TLS. Pada Windows, handler konsol <code>SetConsoleCtrlHandler</code> sudah aktif di <code>main.c</code>; penghentian server menutup seluruh slot SSE aktif secara berurutan setelah jeda singkat, lalu membersihkan WebSocket (<code>agam_ws_cleanup()</code>), SSL (dan <code>agam_async_shutdown()</code> bila diaktifkan di <code>main.c</code>). Parameter keamanan &amp; runtime penting meliputi <code>pbkdf2_iterations</code>, <code>url_allow_private</code>, <code>sse_allow_log_channel</code>, <code>ssl_enable</code>, <code>mysql_*</code>, dan <code>ai_*</code>.</p>
 <pre>gcc -O2 -Wall -D_WIN32_WINNT=0x0601 -DAGAM_ENABLE_SSL -DAGAM_ENABLE_MYSQL ^
   -Iopenssl-4.1.0/include ^
   -I"C:\TDM-GCC-64_v2\proyek 01\proyek\agamtama 4.1\linux_port\curl-main\include" ^
   -I"C:\TDM-GCC-64_v2\proyek 01\proyek\mysql-connector-c\include" ^
   main.c agam_core.c agam_crypto_sess.c agam_db.c agam_http_net.c agam_ai_analitik.c ^
-  agam_compiler.c agam_vm.c agam_async_task.c agam_smtp.c sqlite3.o zlib_stub.c "curl-main\lib\libcurl.dll.a" ^
+  agam_compiler.c agam_vm.c agam_async_task.c agam_smtp.c agam_ws.c sqlite3.o zlib_stub.c "curl-main\lib\libcurl.dll.a" ^
   -Lopenssl-4.1.0/lib -L"C:\TDM-GCC-64_v2\proyek 01\proyek\mysql-connector-c\lib" ^
   -lssl -lcrypto -lmysql -lcrypt32 -lws2_32 -lwinhttp -lbcrypt -o agamtama.exe</pre>
   </section>
