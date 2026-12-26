@@ -66,3 +66,4 @@ mariadb -h 127.0.0.1 -u root -pagam123 agamdb -e "SELECT 1"
 
 * **Nama:** Ilyas Darmawan
 * **Email:** ilyas.darmawan@gmail.com
+Youtube : https://www.youtube.com/watch?v=Z-qa_inCDRQ
