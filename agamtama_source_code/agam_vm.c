@@ -9,6 +9,7 @@
 #include "agam_db.h"
 #include "agam_ai_analitik.h"
 #include "agam_smtp.h"
+#include "agam_ws.h"
 
 #ifdef _WIN32
     #ifndef WIN32_LEAN_AND_MEAN
@@ -1532,6 +1533,30 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         int timeout_ms       = (argc >= 10) ? val_to_int(args[9]) : 15000;
         return agam_kirim_email_smtp_arena(ctx, host_s, port_v, user_s, pass_s,
                                            dari_s, ke_s, subj_s, body_s, tls_mode, timeout_ms);
+    }
+	
+	if (agam_stricmp(fname, "ws_siarkan") == 0 && argc >= 1) {
+        const char *msg_s = val_to_sse_payload_arena(ar, args[0]);
+        int terkirim = agam_ws_broadcast_text(msg_s, strlen(msg_s), AGAM_INVALID_SOCKET);
+        return val_new_int(ar, terkirim);
+    }
+    if (agam_stricmp(fname, "ws_kirim_event") == 0 && argc >= 2) {
+        char ev_s[64];
+        const char *msg_s = val_to_sse_payload_arena(ar, args[1]);
+        char *json_wrap;
+        int terkirim;
+        val_to_string(ar, args[0], ev_s, sizeof(ev_s));
+        json_wrap = (char *)malloc(strlen(ev_s) + strlen(msg_s) + 64);
+        if (!json_wrap) return val_new_int(ar, 0);
+        snprintf(json_wrap, strlen(ev_s) + strlen(msg_s) + 64,
+                 "{\"event\":\"%s\",\"data\":%s}",
+                 escape_json_arena(ar, ev_s),
+                 (args[1] && (args[1]->kind == VAL_MAP || args[1]->kind == VAL_LIST))
+                     ? msg_s
+                     : escape_json_arena(ar, msg_s));
+        terkirim = agam_ws_broadcast_text(json_wrap, strlen(json_wrap), AGAM_INVALID_SOCKET);
+        free(json_wrap);
+        return val_new_int(ar, terkirim);
     }
 
     (void)line;

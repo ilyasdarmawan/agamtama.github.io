@@ -10,6 +10,8 @@
 #include "agam_vm.h"
 #include "agam_http_net.h"
 #include <signal.h>
+#include "agam_ws.h"
+
 #ifdef _WIN32
   #include <ws2tcpip.h>
   #include <stdlib.h>
@@ -1299,6 +1301,22 @@ static int sse_channel_diizinkan(AgamContext *ctx, const char *ch) {
     return 0;
 }
 
+static int ws_conn_recv_cb(void *ctx_ptr, char *buf, int len) {
+    return conn_recv((AgamConn *)ctx_ptr, buf, len);
+}
+
+static int ws_conn_send_cb(void *ctx_ptr, const char *buf, int len) {
+    return conn_send((AgamConn *)ctx_ptr, buf, len);
+
+}
+static void ws_default_on_msg(void *ctx_ptr, int opcode, const uint8_t *payload, size_t len, void *ud) {
+    (void)ud;
+    if (opcode == 0x1) {
+        /* Contoh echo + broadcast ke klien WS lain */
+        agam_ws_broadcast_text((const char *)payload, len, ((AgamConn *)ctx_ptr)->sock);
+    }
+}
+
 static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam) {
     AgamConn *c = (AgamConn *)lpParam;
     AgamContext *ctx = NULL;
@@ -1352,6 +1370,19 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
         }
         agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
     }
+	
+	if (strcmp(ctx->path_req, "/ws") == 0 && agam_ws_is_upgrade_request(ctx->req_buf)) {
+    if (agam_ws_handshake(c, ws_conn_send_cb, ctx->req_buf)) {
+        agam_ws_serve_client(
+            c, c->sock,
+	#ifdef AGAM_ENABLE_SSL
+				c->ssl,
+	#endif
+				ws_conn_recv_cb, ws_conn_send_cb, ws_default_on_msg, ctx
+			);
+		}
+		agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
+	}
 
     if (agam_stricmp(ctx->http_method, "OPTIONS") == 0) {
         ctx->http_status = 204;
@@ -1503,6 +1534,7 @@ int main(void) {
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) { printf("Gagal inisialisasi Winsock.\n"); return 1; }
 #endif
     agam_http_global_init();
+	agam_ws_init();
 
 #ifdef AGAM_ENABLE_SSL
     if (cfg.ssl_enable) {
@@ -1673,6 +1705,7 @@ int main(void) {
 #ifdef AGAM_ENABLE_SSL
     cleanup_ssl_server();
 #endif
+	agam_ws_cleanup();
     agam_http_global_cleanup();
     AGAM_NET_CLEANUP();
     return 0;

@@ -20,6 +20,7 @@ SRCS = main.c \
        agam_http_net.c \
        agam_ai_analitik.c \
        agam_smtp.c \
+       agam_ws.c \
        agam_vm.c \
        agam_async_task.c
 
