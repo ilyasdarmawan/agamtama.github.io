@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Agamtama Engine 3.6+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia</title>
-  <meta name="description" content="Agamtama Engine adalah runtime & bahasa skrip web server-side (.agam) berbasis C yang ringan, cepat, dengan sintaks Bahasa Indonesia, SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, SMTP Email, Retensi File, dan IoT." />
+  <title>Agamtama Engine 4.2+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia</title>
+  <meta name="description" content="Agamtama Engine adalah runtime & bahasa skrip web server-side (.agam) berbasis C yang ringan, cepat, dengan sintaks Bahasa Indonesia, CLI, Transpiler IoT (--ke-ino ESP32 & Arduino Uno), SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, SMTP Email, dan Retensi File." />
   <link rel="canonical" href="https://ilyasdarmawan.github.io/agamtama.github.io/" />
 
   <!-- Open Graph (WhatsApp, Telegram, Facebook, LinkedIn, Discord) -->
@@ -12,22 +12,22 @@
   <meta property="og:site_name" content="Agamtama Engine" />
   <meta property="og:locale" content="id_ID" />
   <meta property="og:url" content="https://ilyasdarmawan.github.io/agamtama.github.io/" />
-  <meta property="og:title" content="Agamtama Engine 3.6+ — Web Server-Side Berbahasa Indonesia" />
-  <meta property="og:description" content="Runtime & bytecode VM berbasis C yang ringan dengan sintaks Bahasa Indonesia, SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, SMTP Email, dan IoT." />
+  <meta property="og:title" content="Agamtama Engine 4.2+ — Web Server-Side Berbahasa Indonesia" />
+  <meta property="og:description" content="Runtime & bytecode VM berbasis C yang ringan dengan sintaks Bahasa Indonesia, CLI, Transpiler IoT (--ke-ino), SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, dan SMTP Email." />
   <meta property="og:image" content="https://ilyasdarmawan.github.io/agamtama.github.io/og-agamtama.png" />
   <meta property="og:image:secure_url" content="https://ilyasdarmawan.github.io/agamtama.github.io/og-agamtama.png" />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Agamtama Engine 3.6+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia" />
+  <meta property="og:image:alt" content="Agamtama Engine 4.2+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:url" content="https://ilyasdarmawan.github.io/agamtama.github.io/" />
-  <meta name="twitter:title" content="Agamtama Engine 3.6+ — Web Server-Side Berbahasa Indonesia" />
-  <meta name="twitter:description" content="Runtime & bytecode VM berbasis C dengan sintaks Bahasa Indonesia, SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, SMTP Email, dan IoT." />
+  <meta name="twitter:title" content="Agamtama Engine 4.2+ — Web Server-Side Berbahasa Indonesia" />
+  <meta name="twitter:description" content="Runtime & bytecode VM berbasis C yang ringan dengan sintaks Bahasa Indonesia, CLI, Transpiler IoT (--ke-ino), SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, dan SMTP Email." />
   <meta name="twitter:image" content="https://ilyasdarmawan.github.io/agamtama.github.io/og-agamtama.png" />
-  <meta name="twitter:image:alt" content="Agamtama Engine 3.6+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia" />
+  <meta name="twitter:image:alt" content="Agamtama Engine 4.2+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia" />
 
   <style>
     :root {
@@ -160,7 +160,7 @@
     .hero p.lead {
       font-size: clamp(1rem, 2vw, 1.2rem);
       color: var(--muted);
-      max-width: 700px;
+      max-width: 720px;
       margin: 0 auto 36px;
     }
     .hero-actions {
@@ -454,9 +454,9 @@
         <a href="#fitur">Fitur Utama</a>
         <a href="#contoh">Contoh Kode</a>
         <a href="#ai-prompt">AI Assistant</a>
-        <a href="manual_agamtama.html">Manual 3.6+</a>
+        <a href="manual_agamtama.html">Manual 4.2+</a>
         <a href="https://github.com/ilyasdarmawan/agamtama.github.io" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="nav-cta">Unduh v3.6+</a>
+        <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="nav-cta">Unduh v4.2+</a>
       </nav>
     </div>
   </header>
@@ -467,11 +467,11 @@
       <div class="container">
         <div class="version-pill">
           <span class="version-dot"></span>
-          <span>Rilis Terbaru <strong>Agamtama Runtime v3.6+</strong> &bull; Bytecode VM, RAG Dual-LLM, Async &amp; SMTP</span>
+          <span>Rilis Terbaru <strong>Agamtama Runtime v4.2+</strong> &bull; CLI, Transpiler --ke-ino (ESP32 &amp; Uno), Bytecode VM, RAG &amp; SSE</span>
         </div>
         <h1>Bangun Web Server-Side Cepat dengan <span>Bahasa Indonesia</span></h1>
         <p class="lead">
-          Agamtama adalah bahasa skrip dan web runtime mandiri berarsitektur C yang ringan, dilengkapi SQLite3 WAL, MySQL/MariaDB, Async Task non-blocking, Real-time SSE, RAG &amp; Dual-LLM, klien SMTP OpenSSL, keamanan PBKDF2 &amp; CSRF bawaan, hingga endpoint IoT siap pakai.
+          Agamtama adalah bahasa skrip dan web runtime mandiri berarsitektur C yang ringan, dilengkapi CLI (<code>run</code>, <code>--check</code>, <code>--json</code>, <code>--ke-ino</code>), SQLite3 WAL, MySQL/MariaDB, Async Task non-blocking, Real-time SSE &amp; WebSocket, RAG &amp; Dual-LLM, klien SMTP OpenSSL, serta keamanan PBKDF2 &amp; CSRF bawaan.
         </p>
         <div class="hero-actions">
           <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="btn btn-primary">
@@ -487,7 +487,7 @@
           </a>
         </div>
         <div class="sub-meta">
-          Lintas platform Windows &amp; Linux &bull; Termasuk <code>index.agam</code>, <code>manual_agamtama.html</code> &amp; Admin Database Visual
+          Lintas platform Windows &amp; Linux &bull; Termasuk CLI <code>--ke-ino</code>, <code>sensor_api.agam</code>, <code>sse_sensor.agam</code> &amp; Admin Database Visual
         </div>
 
         <!-- INTERACTIVE CODE PREVIEW -->
@@ -499,13 +499,13 @@
               <button class="tab-btn" onclick="switchTab('tab-db', this)">database.agam</button>
               <button class="tab-btn" onclick="switchTab('tab-rag', this)">rag_llm.agam</button>
               <button class="tab-btn" onclick="switchTab('tab-smtp', this)">smtp_retensi.agam</button>
-              <button class="tab-btn" onclick="switchTab('tab-iot', this)">api_iot.agam</button>
+              <button class="tab-btn" onclick="switchTab('tab-iot', this)">tes_sensor.agam &amp; CLI</button>
             </div>
           </div>
           <div class="code-body">
             <div id="tab-web" class="code-panel active"><pre><span class="tok-com">&lt;!-- Campurkan HTML langsung dengan blok kode [@agam ... @] --&gt;</span>
 <span class="tok-tag">[@agam</span>
-  <span class="tok-kw">let</span> judul = <span class="tok-str">"Selamat Datang di Agamtama 3.6+"</span>
+  <span class="tok-kw">let</span> judul = <span class="tok-str">"Selamat Datang di Agamtama 4.2+"</span>
   <span class="tok-kw">var</span> pengguna = <span class="tok-str">""</span>
   <span class="tok-kw">ambil_query</span> <span class="tok-str">"nama"</span> <span class="tok-kw">ke</span> pengguna
 
@@ -571,24 +571,29 @@
   <span class="tok-kw">respon json</span> {<span class="tok-str">"retensi"</span>: cek, <span class="tok-str">"email"</span>: mail}
 <span class="tok-tag">@]</span></pre></div>
 
-            <div id="tab-iot" class="code-panel"><pre><span class="tok-tag">[@agam</span>
-  <span class="tok-com">// Endpoint ringan untuk ESP32 / Mikrokontroler + Real-Time SSE Broadcast</span>
-  <span class="tok-kw">var</span> kunci = <span class="tok-str">""</span>
-  <span class="tok-kw">ambil_query</span> <span class="tok-str">"key"</span> <span class="tok-kw">ke</span> kunci
+            <div id="tab-iot" class="code-panel"><pre><span class="tok-com">// tes_sensor.agam — Transpile ke ESP32 (agam_post_sensor) atau Arduino Uno (skip comment)</span>
+<span class="tok-kw">fungsi</span> <span class="tok-fn">setup</span>()
+  pin_led = 2
+  pin_sensor = 34
+  batas_suhu = 38
+  <span class="tok-fn">pinMode</span>(pin_led, keluaran)
+  <span class="tok-fn">cetak</span> <span class="tok-str">"Mulai monitoring sensor..."</span>
+akhir
 
-  <span class="tok-kw">jika</span> <span class="tok-fn">banding_aman</span>(kunci, <span class="tok-str">"RAHASIA_ESP32"</span>) == 0 <span class="tok-kw">maka</span>
-    <span class="tok-fn">status_http</span>(401)
-    <span class="tok-kw">respon json</span> {<span class="tok-str">"ok"</span>: 0, <span class="tok-str">"error"</span>: <span class="tok-str">"Akses ditolak"</span>}
-    <span class="tok-fn">berhenti</span>()
-  <span class="tok-kw">end if</span>
+<span class="tok-kw">fungsi</span> <span class="tok-fn">loop</span>()
+  nilai = <span class="tok-fn">baca_analog</span>(pin_sensor)
+  <span class="tok-kw">jika</span> nilai &gt;= batas_suhu
+    <span class="tok-fn">digitalWrite</span>(pin_led, nyala)
+    <span class="tok-fn">kirim_sensor</span>(pin_sensor, nilai, batas_suhu, <span class="tok-str">"ALARM"</span>)
+  <span class="tok-kw">lain</span>
+    <span class="tok-fn">digitalWrite</span>(pin_led, mati)
+    <span class="tok-fn">kirim_sensor</span>(pin_sensor, nilai, batas_suhu, <span class="tok-str">"NORMAL"</span>)
+  akhir
+  <span class="tok-fn">delay</span>(2000)
+akhir
 
-  <span class="tok-kw">var</span> suhu = <span class="tok-str">""</span>
-  <span class="tok-kw">ambil_json</span> <span class="tok-fn">body_mentah</span>() <span class="tok-str">"suhu"</span> <span class="tok-kw">ke</span> suhu
-
-  <span class="tok-com">// Siarkan langsung ke dashboard browser via /events?channel=iot</span>
-  <span class="tok-kw">siarkan_event</span> <span class="tok-str">"iot"</span> <span class="tok-str">"telemetry"</span> {<span class="tok-str">"suhu"</span>: <span class="tok-fn">bulatkan</span>(<span class="tok-fn">ke_float</span>(suhu), 2), <span class="tok-str">"ts"</span>: <span class="tok-fn">waktu_unix</span>()}
-  <span class="tok-kw">respon json</span> {<span class="tok-str">"ok"</span>: 1, <span class="tok-str">"status"</span>: <span class="tok-str">"Terkirim"</span>}
-<span class="tok-tag">@]</span></pre></div>
+<span class="tok-com">// CLI: agamtama.exe --ke-ino tes_sensor.agam --target esp32 -o hasil.ino</span>
+<span class="tok-com">//      agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</span></pre></div>
           </div>
         </div>
       </div>
@@ -599,18 +604,18 @@
       <div class="container">
         <div class="sec-head">
           <h2>Dirancang untuk Kecepatan &amp; Kesederhanaan</h2>
-          <p>Semua kebutuhan pengembangan web modern, otomasi server, dan integrasi AI sudah tertanam langsung di dalam satu mesin runtime tanpa dependensi berlapis.</p>
+          <p>Semua kebutuhan pengembangan web modern, CLI + transpiler IoT, otomasi server, dan integrasi AI sudah tertanam langsung di dalam satu mesin runtime tanpa dependensi berlapis.</p>
         </div>
         <div class="grid-3">
+          <div class="feat-card">
+            <div class="feat-icon">CLI</div>
+            <h3>CLI &amp; Transpiler --ke-ino</h3>
+            <p>Jalankan <code>run</code>, <code>--check</code>, <code>--json</code>, serta transpile AST <code>--ke-ino --target esp32|arduino</code> dengan auto-lift variabel dan <em>hook</em> <code>kirim_sensor</code> / <code>post_sensor</code>.</p>
+          </div>
           <div class="feat-card">
             <div class="feat-icon">C/VM</div>
             <h3>Performa Native Bytecode VM</h3>
             <p>Dikompilasi langsung ke bytecode internal yang dieksekusi oleh mesin virtual berbasis C. Hemat RAM, startup instan, mendukung <em>hot-reload</em> <code>agam.ini</code>, dan lintas platform Windows &amp; Linux.</p>
-          </div>
-          <div class="feat-card">
-            <div class="feat-icon">ID</div>
-            <h3>Sintaks Natural &amp; Intuitif</h3>
-            <p>Gunakan kata kunci berbahasa Indonesia (<code>jika</code>, <code>maka</code>, <code>selama</code>, <code>fungsi</code>, <code>ambil_post</code>, <code>respon html</code>) maupun padanan Inggris secara fleksibel.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">DB</div>
@@ -629,8 +634,8 @@
           </div>
           <div class="feat-card">
             <div class="feat-icon">SSE</div>
-            <h3>Real-Time SSE &amp; Async Task</h3>
-            <p>Bangun chat, notifikasi langsung, dan pemantau log live via <code>siarkan_event</code>, serta jalankan tugas berat non-blocking dengan <code>mulai_tugas()</code>, <code>status_tugas()</code>, dan <code>tunggu_tugas()</code>.</p>
+            <h3>Real-Time SSE, WS &amp; Async Task</h3>
+            <p>Bangun chat, telemetri IoT (<code>sensor_api.agam</code> + <code>sse_sensor.agam</code>), dan WebSocket <code>/ws</code>, serta jalankan tugas berat non-blocking dengan <code>mulai_tugas()</code>, <code>status_tugas()</code>, dan <code>tunggu_tugas()</code>.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">SEC</div>
@@ -644,8 +649,8 @@
           </div>
           <div class="feat-card">
             <div class="feat-icon">IoT</div>
-            <h3>Analitik Lokal &amp; Siap ESP32</h3>
-            <p>Tersedia mesin analitik <code>analitik_rab_rap()</code>, <code>analitik_penjualan()</code>, <code>chatbot_lokal()</code>, serta respon JSON hemat byte untuk mikrokontroler IoT/ESP32.</p>
+            <h3>Analitik Lokal &amp; Siap ESP32 / Uno</h3>
+            <p>Tersedia mesin analitik <code>analitik_rab_rap()</code>, <code>analitik_penjualan()</code>, <code>chatbot_lokal()</code>, serta transpiler <code>.ino</code> untuk ESP32 (WiFi/HTTP POST) dan Arduino Uno (AVR safe).</p>
           </div>
         </div>
       </div>
@@ -656,7 +661,7 @@
       <div class="container">
         <div class="sec-head">
           <h2>Mulai dalam 3 Langkah</h2>
-          <p>Dari ekstraksi hingga menjalankan aplikasi web pertama Anda dalam hitungan detik.</p>
+          <p>Dari ekstraksi hingga menjalankan aplikasi web atau men-transpile sketsa IoT dalam hitungan detik.</p>
         </div>
         <div class="steps">
           <div class="step">
@@ -667,14 +672,14 @@
           </div>
           <div class="step">
             <div class="step-num">LANGKAH 02</div>
-            <h4>Jalankan Server Runtime</h4>
-            <p>Jalankan executable Agamtama. File konfigurasi <code>agam.ini</code> otomatis dibuat pada port 8080.</p>
-            <code>./agamtama</code>
+            <h4>Jalankan Server atau CLI</h4>
+            <p>Jalankan server HTTP/SSE/WS atau uji CLI &amp; transpiler <code>--ke-ino</code>.</p>
+            <code>./agamtama --ke-ino tes_sensor.agam --target esp32 -o hasil.ino</code>
           </div>
           <div class="step">
             <div class="step-num">LANGKAH 03</div>
             <h4>Buka di Browser</h4>
-            <p>Akses halaman utama, manual referensi, serta SQLite &amp; MySQL Admin visual langsung dari browser.</p>
+            <p>Akses halaman utama, manual referensi, endpoint <code>sensor_api.agam</code>/<code>sse_sensor.agam</code>, serta Admin DB.</p>
             <code>http://127.0.0.1:8080</code>
           </div>
         </div>
@@ -686,152 +691,68 @@
       <div class="container">
         <div class="sec-head">
           <h2>Koding Lebih Cepat Bersama AI Assistant</h2>
-          <p>Salin <strong>System Prompt Referensi Agamtama v3.6+</strong> di bawah ini dan tempelkan ke ChatGPT, Gemini, atau Claude agar AI dapat menulis kode <code>.agam</code> yang 100% akurat sesuai aturan runtime.</p>
+          <p>Salin <strong>System Prompt Referensi Agamtama v4.2+</strong> di bawah ini dan tempelkan ke ChatGPT, Gemini, atau Claude agar AI dapat menulis kode <code>.agam</code>, CLI, dan transpiler <code>--ke-ino</code> yang 100% akurat.</p>
         </div>
         <div class="ai-box">
           <div class="ai-header">
-            <span class="ai-badge">&#10024; System Prompt Resmi Agamtama Runtime v3.6+</span>
+            <span class="ai-badge">&#10024; System Prompt Resmi Agamtama Runtime v4.2+</span>
             <button class="copy-btn" id="copyPromptBtn" onclick="copySystemPrompt()">Salin Prompt AI</button>
           </div>
-          <pre class="prompt-preview" id="systemPromptText">
-          Kamu adalah asisten pengembang untuk bahasa skrip server-side `.agam` yang dijalankan oleh Agamtama Runtime v3.6+
+          <pre class="prompt-preview" id="systemPromptText">Kamu adalah asisten pengembang untuk bahasa skrip server-side `.agam` dan CLI/transpiler IoT yang dijalankan oleh Agamtama Runtime v4.2+
 
-Patuhi aturan sintaks dan runtime berikut secara ketat—JANGAN mengarang fitur atau kata kunci yang tidak ada.
+Patuhi aturan sintaks, CLI, dan runtime berikut secara ketat—JANGAN mengarang fitur atau kata kunci yang tidak ada.
 (Seluruh aturan di bawah sudah diuji langsung pada runtime; poin bertanda [PERHATIAN] adalah jebakan yang sering menimbulkan bug.)
 
-1. TAG TEMPLATE & PREPROCESSOR:
+0. CLI &amp; TRANSPILER IOT (`--ke-ino` / `--iot-ino` / `--transpile-ino`):
+   - `agamtama run &lt;file.agam&gt;` : eksekusi skrip `.agam` secara lokal.
+   - `agamtama --check &lt;file.agam&gt;` : validasi sintaks/struktur.
+   - `agamtama --json &lt;file.agam&gt;` : output diagnostik terstruktur.
+   - `agamtama --ke-ino &lt;file.agam&gt; --target esp32|arduino -o &lt;out.ino&gt;` : transpiler AST (`agam_iot_transpile.c`) ke sketsa `.ino` dengan `setup()` dan `loop()`, auto-lift variabel lintas-scope, dan `Serial.begin` (`115200` untuk ESP32, `9600` untuk Arduino Uno).
+   - Hook IoT: `pinMode`/`mode_pin`, `digitalWrite`/`tulis_digital`, `delay`/`tunda`, `analogRead`/`baca_analog`, `cetak`, serta `kirim_sensor`/`post_sensor` (pada target `esp32` menyuntikkan `#if defined(ESP32)` + `agam_post_sensor(pin, nilai, batas, status)`; pada target `arduino` diganti komentar agar build AVR aman).
+
+1. TAG TEMPLATE &amp; PREPROCESSOR:
    - `[@agam ... @]` : blok statement/kode Agam di dalam HTML.
    - `[@= ekspresi @]` : cetak nilai ekspresi dengan HTML escaping (`respon html`).
    - `[@raw ekspresi @]` : cetak nilai ekspresi mentah tanpa escaping (`respon raw`).
    - Sebuah file `.agam` tanpa satu pun tag di atas dianggap KODE Agam murni (bukan HTML). [PERHATIAN] HTML murni tanpa tag tidak akan tercetak. Hal yang sama berlaku untuk file yang dimasukkan lewat `sisipkan`.
 
-2. KOMENTAR, VARIABEL & TIPE DATA:
+2. KOMENTAR, VARIABEL &amp; TIPE DATA:
    - Komentar: `// ...` atau `' ...` sampai akhir baris.
    - Variabel mutable: `var nama = nilai` atau `dim nama = nilai`. Deklarasi bertipe juga valid: `int n = 4`, `float f = 2.5`, `string s = ""`, `var s as string = "abc"`, `string z maks 10 = "hai"`.
    - Variabel immutable: `let nama = nilai` atau `const nama = nilai` (mengubahnya menimbulkan error runtime).
-   - PENTING: Setiap variabel tujuan pada perintah `ke <nama_var>` (`ambil_query`, `ambil_post`, `ambil_file`, `db_ambil`, `hash_pass`, `session_get`, `ambil_url`, `ambil_json`) WAJIB sudah dideklarasikan menggunakan `var`/`dim`/tipe (bukan `let`), jika tidak runtime error "variabel tujuan ... bersifat 'let' atau belum ada".
-   - Integer adalah 64-bit bertanda (-9.223.372.036.854.775.808 s/d 9.223.372.036.854.775.807), sama di Windows dan Linux. Perhitungan `+`, `-`, `*`, `/`, `%`, perbandingan, `pangkat`, `mutlak`, `acak`, dan `ke_int` memakai presisi 64-bit penuh (mis. `9007199254740993 == 9007199254740992` adalah `0`). Bila hasil `+ - *` melebihi rentang 64-bit (mis. 21!) atau literal terlalu besar, hasilnya otomatis menjadi float (tidak lagi tepat sampai digit terakhir). `ke_int("99999999999999999999")` menjenuh ke nilai maksimum.
+   - PENTING: Setiap variabel tujuan pada perintah `ke &lt;nama_var&gt;` (`ambil_query`, `ambil_post`, `ambil_file`, `db_ambil`, `hash_pass`, `session_get`, `ambil_url`, `ambil_json`) WAJIB sudah dideklarasikan menggunakan `var`/`dim`/tipe (bukan `let`), jika tidak runtime error "variabel tujuan ... bersifat 'let' atau belum ada".
+   - Integer adalah 64-bit bertanda (-9.223.372.036.854.775.808 s/d 9.223.372.036.854.775.807), sama di Windows dan Linux. Perhitungan `+`, `-`, `*`, `/`, `%`, perbandingan, `pangkat`, `mutlak`, `acak`, dan `ke_int` memakai presisi 64-bit penuh. Bila hasil `+ - *` melebihi rentang 64-bit atau literal terlalu besar, hasilnya otomatis menjadi float. `ke_int("99999999999999999999")` menjenuh ke nilai maksimum.
    - Tidak ada notasi ilmiah: `1.0e3` BUKAN literal yang sah (tulis `1000.0`).
    - Pembagian dua integer adalah pembagian bulat (`7 / 2` = `3`); `%` adalah modulo.
-   - Variabel konteks otomatis: `input_valid`, `pesan_error`, `csrf_token`, `metode_http`, `upload_ok`, `uploaded_file`, `uploaded_path`, `upload_status`. [PERHATIAN] Nilainya hanya diisi SEKALI di awal skrip dan TIDAK berubah setelah `wajib`, `rentang`, atau `ambil_file` dijalankan di skrip yang sama. Untuk hasil upload, pakai Map yang dikembalikan `ambil_file`.
-   - Literal & struktur: int, float, string (`"..."`), `true` (`1`), `false` (`0`), `null` (`nil`), List `[a, b, ...]`, Map `{"key": val, ...}`. Akses/ubah index/key memakai `[idx]`, `["key"]`, atau `.key` (mis. `m.n`, `m["k"] = "x"`, `l[0] = 99`).
+   - Variabel konteks otomatis: `input_valid`, `pesan_error`, `csrf_token`, `metode_http`, `upload_ok`, `uploaded_file`, `uploaded_path`, `upload_status`.
+   - Literal &amp; struktur: int, float, string (`"..."`), `true` (`1`), `false` (`0`), `null` (`nil`), List `[a, b, ...]`, Map `{"key": val, ...}`.
 
-3. OPERATOR & KONTROL ALUR:
-   - Operator: `+` (aritmatika & konkatenasi string), `-`, `*`, `/`, `%`, unary `-`, `==`, `!=`, `<>`, `>`, `>=`, `<`, `<=`, `dan`/`and`, `atau`/`or`, `bukan`/`not`.
-   - Percabangan:
-     `if` / `jika kondisi then` / `maka` ... `elseif` / `elif` / `selain_jika kondisi then` / `maka` ... `else` / `selainnya` ... `end if` (atau `end`).
-   - Perulangan:
-     `while` / `selama kondisi do` / `lakukan` ... `end while` (atau `next`)
-     `for i = awal to akhir [step langkah]` ... `next` (mendukung `step` positif maupun negatif, default `+1`).
-     Kontrol loop: `break` / `keluar_loop` dan `continue` / `lanjutkan`.
-   - Fungsi:
-     `fungsi` / `function` / `sub nama(p1, p2)` ... `kembali` / `return nilai` ... `end fungsi` / `end function` / `end sub` (variabel di dalam fungsi bersifat lokal).
+3. OPERATOR &amp; KONTROL ALUR:
+   - Operator: `+`, `-`, `*`, `/`, `%`, unary `-`, `==`, `!=`, `&lt;&gt;`, `&gt;`, `&gt;=`, `&lt;`, `&lt;=`, `dan`/`and`, `atau`/`or`, `bukan`/`not`.
+   - Percabangan: `if`/`jika` ... `then`/`maka` ... `elseif`/`elif`/`selain_jika` ... `else`/`selainnya` ... `end if`/`end`.
+   - Perulangan: `while`/`selama` ... `do`/`lakukan` ... `end while`/`next`, `for i = awal to akhir [step langkah] ... next`, `break`/`keluar_loop`, `continue`/`lanjutkan`.
+   - Fungsi: `fungsi`/`function`/`sub nama(p1, p2)` ... `kembali`/`return nilai` ... `end fungsi`/`end function`/`end sub`.
 
 4. ATURAN PENULISAN PERINTAH (SANGAT PENTING):
-   - Perintah berbentuk statement (`session_set`, `set_cookie`, `db_kueri`, `db_ambil`, `siarkan`, `siarkan_event`, `ambil_query`, dst.) memisahkan argumen dengan SPASI, TANPA KOMA. Contoh benar: `session_set "u" "budi"`, `db_kueri "q" "SELECT ..."`. [PERHATIAN] Memakai koma (`session_set "u", "budi"`) membuat argumen kedua hilang/kosong tanpa pesan error.
-   - Fungsi (nama diikuti kurung, dipakai di dalam ekspresi) memakai kurung dan KOMA: `kirim_json(url, data)`, `db_kueri_param("q", sql, 5)`, `bulatkan(x, 2)`, `fp_persen(100000000, 1100, "half_even")`, `mulai_tugas("rekap_rab_rap", {"periode": "2026-12"})`, `ws_siarkan("stok update")`, `ws_kirim_event("stok", data)`.
+   - Perintah berbentuk statement (`session_set`, `set_cookie`, `db_kueri`, `db_ambil`, `siarkan`, `siarkan_event`, `ambil_query`, dst.) memisahkan argumen dengan SPASI, TANPA KOMA.
+   - Fungsi (nama diikuti kurung) memakai kurung dan KOMA: `kirim_json(url, data)`, `db_kueri_param("q", sql, 5)`, `bulatkan(x, 2)`, `fp_persen(100000000, 1100, "half_even")`, `mulai_tugas("rekap_rab_rap", {"periode": "2026-12"})`, `ws_siarkan("stok update")`, `ws_kirim_event("stok", data)`.
 
-5. STATEMENT KHUSUS & FUNGSI BAWAAN:
-   - Output & HTTP:
-     `respon` / `cetak` / `tampilkan <expr>` (selalu di-HTML-escape, kata `html` opsional)
-     `respon html <expr>`
-     `respon json <expr>`
-     `respon raw <expr>` (alias `respon teks <expr>`)
-     `alih_ke <url>` (HTTP 302)
-     `sisipkan "<file.agam>"` (path relatif aman di dalam root aplikasi; `..` ditolak dengan error)
-     `status_http(kode)`, `header_http(nama, nilai)`, `berhenti()` (menghentikan skrip, kode sesudahnya tidak dijalankan)
-     `ambil_header(nama_header)`, `metode_http()`, `body_mentah()`
-   - Input & upload (URL-encoded, JSON, dan `multipart/form-data`):
-     `ambil_query "<k>" ke <var>`
-     `ambil_post "<k>" ke <var>` (juga membaca field dari body JSON)
-     `ambil_file "<nama_field>" ke <var>` atau `ambil_file("<nama_field>") ke <var>` -> mengisi var dengan Map `{"ok", "nama", "path", "info"}`. [PERHATIAN] HANYA bentuk statement ini yang valid. `var m = ambil_file("foto")` mengembalikan `null`.
-     `ambil_url <url> ke <var>` (GET http/https, hasil string). Jalur default memakai `libcurl` di Windows dan Linux dengan penjaga SSRF di `OPENSOCKET` (WinHTTP hanya aktif bila dikompilasi dengan `-DAGAM_USE_WINHTTP` tanpa penjaga SSRF). [PERHATIAN] Tujuan ke alamat internal (127.x, 10.x, 172.16-31.x, 192.168.x, 169.254.x, ::1, dll.) DITOLAK dan hasilnya kosong, juga lewat redirect/DNS (perlindungan SSRF). Berlaku juga untuk `kirim_json` dan `tanya_llm`. Hanya `url_allow_private = 1` di `agam.ini` yang membukanya. Jangan memasukkan input pengunjung ke URL tanpa validasi tambahan.
-     `ambil_json <json_str> "<k>" ke <var>` (mengambil nilai kunci dari string JSON, bukan dari URL)
-     `kirim_json(url, data_map_atau_json_str, [extra_headers])` -> Map `{"ok", "status", "body"}`
-   - Validasi & keamanan:
-     `wajib <var>`: jika string var kosong, nilainya DIGANTI menjadi `"Tanpa_Input"` (tidak menolak). `rentang <var> <min> <max>`: nilai di luar rentang DIPOTONG ke batas min/max (tidak menolak); min/max adalah literal integer 64-bit dan boleh negatif (`rentang x -10 10`). [PERHATIAN] Keduanya tidak mengubah `input_valid` yang bisa dibaca di skrip; lakukan validasi nyata sendiri dengan `jika` (mis. `jika panjang(trim(x)) == 0 maka ... `).
-     `hash_pass <expr> ke <var>` (PBKDF2-HMAC-SHA256 dengan salt acak, format `v2$<iterasi>$<salt>$<hash>`, iterasi default 600.000 dari `pbkdf2_iterations` di agam.ini; panjang hasil sekitar 107 karakter, siapkan kolom minimal 128)
-     `verifikasi_pass(password_input, hash_tersimpan)` -> `1` jika cocok, `0` jika tidak (constant-time; mengenali format `v2$...` dan format lama `salt$hash`). [PERHATIAN] Login HARUS memakai fungsi ini. `banding_aman(hash_pass(input), tersimpan)` SELALU `0` karena salt acak setiap kali.
-     `batas_laju(kunci, maks, detik)` -> `1` jika masih diizinkan, `0` jika sudah melebihi `maks` pemanggilan dalam `detik` untuk kunci itu (jendela tetap, dalam memori). Pakai untuk menahan brute-force, mis. `jika batas_laju("login:" + ip_klien(), 5, 300) == 0 maka status_http(429) respon "Terlalu banyak percobaan" berhenti() end jika`.
-     `ip_klien()` -> alamat IP klien (string). Di belakang nginx/Caddy, proxy harus mengirim `X-Real-IP`; header itu hanya dipercaya bila koneksi datang dari loopback.
-     `banding_aman(str_a, str_b)` -> `1` jika sama, `0` jika berbeda (constant-time)
-     `csrf_token()`, `validasi_csrf()` (token dikirim lewat field `_csrf` atau header `X-CSRF-Token`)
-   - Cookie & session:
-     `set_cookie "<nama>" "<nilai>"` (cookie selalu `Path=/; HttpOnly; SameSite=Lax`; flag `Secure` ditambahkan OTOMATIS bila koneksi HTTPS langsung atau header `X-Forwarded-Proto: https` dari proxy). [PERHATIAN] Nama/nilai yang mengandung `;`, CR, atau LF membuat cookie DIBUANG diam-diam, jadi jangan menulis `"nilai; Secure"` sendiri.
-     `session_set "<k>" <val>`
-     `session_get "<k>" ke <var>` (jika kunci tidak ada, var menjadi string kosong)
-     `session_hapus "<k>"`
-     `session_clear` (alias: `hapus_semua_session`, `logout_session`)
-     `session_regenerasi()` / `rotasi_sesi()` -> membuat ID session baru dan mengembalikan token CSRF baru (panggil setelah login berhasil).
-   - SQLite3, MySQL/MariaDB & Pencarian Database:
-     Koneksi SQLite: `db_buka "<file.db>"`, tutup dengan `db_tutup`. SQLite otomatis mengaktifkan `WAL`, `busy_timeout` (dari `db_busy_timeout_ms` di `agam.ini`), serta *single-writer lock* dan *retry* singkat pada jalur tulis/DDL agar *burst* tulis bersamaan tidak mudah memicu `SQLITE_BUSY`.
-     Koneksi MySQL/MariaDB (3 cara): `mysql_buka(host, port, user, pass, db)` (return `1` sukses / `0` gagal), `db_buka "mysql://user:pass@host:3306/db"` (atau `mariadb://...`), atau `db_buka "mysql"` (pakai setting `mysql_*` di `agam.ini`); tutup dengan `mysql_tutup()` atau `db_tutup`. Host `127.0.0.1` memakai TCP, `localhost` memakai socket Unix. Opsi *reconnect* MySQL (`MYSQL_OPT_RECONNECT`) hanya aktif bila didukung oleh header versi *client*.
-     Eksekusi & Cursor (seragam untuk SQLite & MySQL): `db_jalan "<sql>"`, `db_jalan_param(sql, p1, ...)`, `db_kueri "<nama_q>" "<sql>"`, `db_kueri_param(q, sql, p1, ...)`, `db_baris("<nama_q>")` (maju ke baris berikutnya, `1` bila ada baris, `0` bila habis; WAJIB dipanggil sebelum `db_ambil`), `db_ambil "<nama_q>" "<nama_kolom>" ke <var>` atau `db_ambil "<nama_q>" <idx_kolom_0_based> ke <var>`. [PERHATIAN] Pada MySQL, pengikatan placeholder `?` memakai escaping string di sisi helper (`mysql_build_bound_sql`); tetap hindari menyusun fragmen SQL dinamis dari input pengguna.
-     `db_semua_json(sql, p1, ...)` mengembalikan STRING JSON siap kirim. [PERHATIAN] Cetak dengan `respon raw hasil`; jangan dibungkus `ke_json(...)` (akan ter-encode dua kali). Karena buffer JSON dibangun bertahap di memori lalu disalin ke arena, untuk hasil sangat besar sebaiknya gunakan pagination (`LIMIT`/`OFFSET`).
-     Transaksi & Scan: `db_transaksi_mulai()`, `db_transaksi_simpan()`, `db_transaksi_batal()`, `cari_db([folder])`, `daftar_db([folder])`.
-   - Analitik Data Lokal, RAG & Chatbot / LLM Hybrid:
-     `analitik_rab_rap([sql_query], [limit_rows])` -> membandingkan tabel `rab_rap_item` (RAB vs RAP konstruksi) dan mengembalikan Map ringkasan serta rincian `items`. (Database harus sudah dibuka dengan `db_buka`.)
-     `analitik_penjualan([sql_query], [stok_kritis_batas], [limit_rows])` -> menganalisis `penjualan_detail` dan mengembalikan Map ringkasan, `produk`, serta `saran` restock/bundling/promo.
-     `chatbot_lokal(pertanyaan, [sql_kb])` -> pencocokan skor token pada tabel `faq_pengetahuan`, mengembalikan Map `{"cocok", "skor", "topik", "jawaban"}`.
-     `ambil_konteks_rag(pertanyaan, [sql_chunks], [docs_dir], [max_chunks], [max_chars])` -> mengambil konteks RAG dari DB (`dokumen_chunks` jika terbuka) dan folder file (default `docs_rag`), mengembalikan Map `{"jumlah_kandidat", "jumlah_dipakai", "sumber", "konteks"}`.
-     `tanya_llm(prompt, [konteks_data], [provider], [endpoint], [api_key], [model])` -> memanggil API Gemini atau OpenAI-compatible (default mengikuti `agam.ini`), mengembalikan Map `{"ok", "status_http", "provider", "teks", "raw", "terpotong"}`.
-     `tanya_llm_dual(mode, prompt, [konteks_data], [provider], [endpoint], [api_key], [model])` -> mode `"local"` (Ollama), `"api"`, atau `"auto"` (coba lokal dulu lalu fallback ke API), mengembalikan Map hasil LLM + `mode_terpakai` dan `fallback_dari`.
-   - Otomatisasi File & Email SMTP (Modul C Tambahan):
-     `hapus_file_tgl(folder, prefix, tgl_awal_yyyymmdd, tgl_akhir_yyyymmdd, [dry_run])` -> memindai file di dalam root aman, mencocokkan tanggal `YYYYMMDD` pada nama file, mengembalikan Map `{"ok", "dry_run", "jumlah_cocok", "jumlah_terhapus", "files"}`. [PERHATIAN] Default `dry_run = 1`; set `0` hanya setelah verifikasi kandidat.
-     `kirim_email_smtp(host, port, user, pass, dari, ke, subjek, [tubuh], [tls_mode], [timeout_ms])` -> klien SMTP di `agam_smtp.c` (`tls_mode`: `0` plain, `1` STARTTLS/587, `2` SMTPS/465 dengan OpenSSL), mengembalikan Map `{"ok", "code", "error", "reply"}`.
-   - Async Task Non-Blocking (`agam_async_task.h` / `agam_async_task.c`):
-     Diintegrasikan ke `agam_vm.c` melalui `agam_async_eval_builtin` serta inisialisasi `agam_async_init()` (dan pembersihan `agam_async_shutdown()` bila sudah dipasang di `main.c` build aktif). Saat kompilasi, `agam_async_task.c` wajib disertakan.
-     - `mulai_tugas(nama_tugas, payload_map_atau_json)` -> menjadwalkan tugas latar belakang ke worker asinkron dan langsung mengembalikan `job_id` tanpa memblokir request HTTP.
-     - `status_tugas(job_id)` -> memeriksa status tugas saat ini (mis. `queued`, `running`, `done`, atau status lain sesuai implementasi).
-     - `tunggu_tugas(job_id, timeout_ms)` -> menunggu hasil tugas sampai selesai atau melewati batas waktu yang ditentukan. [PERHATIAN] Bersifat opsional; memanggilnya langsung di request yang sama dengan `mulai_tugas` akan menahan worker HTTP pemanggil.
-     - `hapus_tugas(job_id)` -> membersihkan/menghapus entri tugas dari tabel job setelah selesai dibaca.
-     - [PERHATIAN] Isolasi Koneksi Database di Async Task: Jika sebuah tugas latar belakang (`mulai_tugas`) perlu membaca atau menulis ke database (SQLite3 atau MySQL/MariaDB), tugas tersebut WAJIB membuka dan menutup koneksi database sendiri di dalam worker thread-nya—JANGAN pernah berbagi atau memakai ulang handle koneksi database milik request HTTP yang sedang berjalan. Pada SQLite3, mode WAL + `busy_timeout` + *single-writer lock* sudah mengamankan akses tulis bersamaan antar koneksi terpisah.
-   - Realtime SSE, WebSocket (`/ws`) & Log:
-     `siarkan "<channel>" <pesan>` (channel hanya boleh huruf/angka dan `_ - . :`, maks 63 karakter; SIAPA PUN yang mengetahui nama channel bisa berlangganan, jadi untuk data privat pakai nama acak yang tidak bisa ditebak, mis. `uuid_acak()`, dan jangan kirim rahasia. Channel berawalan `log:` tertutup kecuali `sse_allow_log_channel = 1`)
-     `siarkan_event "<channel>" "<event_name>" <pesan>`. [PERHATIAN] HANYA bentuk statement tanpa koma ini yang valid. Bentuk `siarkan_event(ch, ev, pesan)` mengirim pesan KOSONG tanpa nama event.
-     Klien SSE terhubung ke `/events?channel=<nama>`. [PERHATIAN] Pada varian orchestrator dengan otorisasi channel (`main.c`), channel selain `global` dan `publik-*` mewajibkan cookie `AGAM_SESSID` serta nama channel terdaftar di session `sse_channels` (dipisah koma); jika tidak lolos, server mengembalikan `403`.
-     `ws_siarkan(pesan_atau_map_atau_list)` -> menyiarkan teks/JSON ke seluruh klien WebSocket aktif di endpoint `/ws` (RFC 6455, mendukung `ws://` dan `wss://` via `agam_ws.c`), mengembalikan jumlah klien yang berhasil dikirimi frame.
-     `ws_kirim_event(event_name, data_atau_map_atau_list)` -> membungkus payload ke `{"event":"...","data":...}` dan menyiarkannya ke seluruh klien WebSocket aktif di `/ws`, mengembalikan jumlah klien yang berhasil dikirimi frame.
-     Klien WebSocket terhubung ke `/ws` (berjalan berdampingan dengan SSE `/events`, HTTP/HTTPS biasa, dan file statis `public/`).
-     `tulis_log(file_log, teks)` (MENIMPA isi file; tidak melakukan rotasi otomatis), `tambah_log(file_log, teks)` (menambah di akhir file), `daftar_log([folder])`, `baca_ekor_log(file_log, [maks_baris])`.
-   - Manipulasi List, Map, String, Waktu, UUID & Matematika:
-     List & Map: `panjang(x)`, `tambah(list_var, item)`, `hapus_indeks(list_var, idx)`, `sisip_indeks(list_var, idx, val)` (ketiganya mengubah list di tempat), `balik(list_atau_str)`, `urutkan(list)`, `cari_indeks(list_atau_str, item_atau_sub)` (mengembalikan `-1` bila tidak ada), `kunci_map(map_var)`, `ada_kunci(map_var, key)`. [PERHATIAN] `urutkan` dan `balik` TIDAK mengubah aslinya, tetapi mengembalikan list baru: `var s = urutkan(L)`.
-     String & JSON: `ke_int(x)`, `ke_float(x)`, `ke_string(x)`, `trim(s)`, `potong(s, mulai, jml)`, `ganti(s, cari, ganti_dg)`, `pecah(s, sep)`, `gabung(list_var, sep)`, `huruf_besar(s)`, `huruf_kecil(s)`, `ke_json(val)`, `escape_json(s)`, `bersih_sql(s)`.
-     [PERHATIAN] `bersih_sql(s)` HANYA menggandakan tanda kutip tunggal (`'` menjadi `''`) untuk nilai string literal. Fungsi ini TIDAK membersihkan nama tabel/kolom (`users; DROP TABLE x--` lolos tanpa perubahan). Untuk nilai input gunakan `db_*_param` dengan `?`. Untuk nama tabel/kolom dinamis gunakan daftar putih: `jika cari_indeks(["produk", "stok"], nama) >= 0 maka ... `.
-     Matematika & Fixed-Point 64-bit:
-     - `mutlak(x)`, `pangkat(base, exp)` (hasil integer tepat bila muat 64-bit, selain itu float), `akar(x)`, `bulatkan(x, [desimal])` (tanpa desimal menghasilkan integer 64-bit), `acak(min, max)`.
-     - `fp_kali_bagi(a, b, den, [mode])` -> menghitung `round((a * b) / den)` memakai aritmetika integer 64-bit (internal `__int128` di GCC/MinGW-w64) agar tidak bergantung pada float. Hasilnya `int` bila muat 64-bit, selain itu `float`. Bila `den == 0` mengembalikan `0`.
-     - `fp_persen(amount_scaled, bps, [mode])` -> menghitung persentase berbasis *basis points* (`10000` bps = `100%`, `1100` bps = `11%`, `250` bps = `2.5%`). Setara dengan `fp_kali_bagi(amount_scaled, bps, 10000, mode)`.
-     - Nilai `mode` pembulatan yang didukung: `"half_up"` (default), `"half_even"` (alias `"banker"`, *banker's rounding*), `"floor"`, `"ceil"`.
-     Waktu, Tanggal (`Asia/Jakarta` / WIB, UTC+7) & ID:
-     - `waktu_unix()` (epoch detik UTC, integer 64-bit, aman setelah tahun 2038).
-     - `tgl_wib([epoch_utc], [format])` -> mengonversi epoch detik UTC ke waktu `Asia/Jakarta` (UTC+7) secara deterministik lintas Windows/Linux. Jika `epoch_utc` dikosongkan/`null`, otomatis memakai waktu sekarang. Format yang didukung: `"iso_wib"` (default, `"YYYY-MM-DD HH:MM:SS+07:00"`), `"ymd"` (`"YYYY-MM-DD"`), `"ym"` (`"YYYY-MM"`), `"jam"` (`"HH:MM:SS"`).
-     - `tambah_hari_wib(y, m, d, delta_hari)` -> menambah/mengurangi hari dari tanggal kalender (termasuk tahun kabisat), mengembalikan Map `{"tahun", "bulan", "tanggal", "ymd"}`.
-     - `tambah_bulan_wib(y, m, d, delta_bulan)` -> menambah/mengurangi bulan (dengan *clamp* akhir bulan, mis. `2026-01-31` + 1 bulan -> `2026-02-28`), mengembalikan Map `{"tahun", "bulan", "tanggal", "ymd"}`.
-     - `selisih_hari_wib(y1, m1, d1, y2, m2, d2)` -> mengembalikan selisih hari bertanda `(tanggal2 - tanggal1)` sebagai integer 64-bit.
-     - `uuid_acak()` (UUID v4 CSPRNG 36 karakter).
+5. STATEMENT KHUSUS &amp; FUNGSI BAWAAN:
+   - Output &amp; HTTP: `respon`/`cetak`/`tampilkan`, `respon html`, `respon json`, `respon raw`/`respon teks`, `alih_ke`, `sisipkan`, `status_http`, `header_http`, `berhenti()`, `ambil_header()`, `metode_http()`, `body_mentah()`.
+   - Input &amp; upload: `ambil_query`, `ambil_post`, `ambil_file ... ke &lt;var&gt;`, `ambil_url ... ke &lt;var&gt;` (SSRF guard), `ambil_json`, `kirim_json`.
+   - Validasi &amp; keamanan: `wajib`, `rentang`, `hash_pass`, `verifikasi_pass`, `batas_laju`, `ip_klien`, `banding_aman`, `csrf_token`, `validasi_csrf`.
+   - Cookie &amp; session: `set_cookie`, `session_set`, `session_get`, `session_hapus`, `session_clear`, `session_regenerasi()`/`rotasi_sesi()`.
+   - SQLite3 WAL &amp; MySQL/MariaDB: `db_buka`, `mysql_buka`, `db_tutup`, `mysql_tutup`, `db_jalan`, `db_jalan_param`, `db_kueri`, `db_kueri_param`, `db_baris`, `db_ambil`, `db_semua_json`, `db_transaksi_mulai`, `db_transaksi_simpan`, `db_transaksi_batal`, `cari_db`, `daftar_db`.
+   - Analitik, RAG &amp; Dual-LLM: `analitik_rab_rap`, `analitik_penjualan`, `chatbot_lokal`, `ambil_konteks_rag`, `tanya_llm`, `tanya_llm_dual`.
+   - Retensi File &amp; SMTP: `hapus_file_tgl`, `kirim_email_smtp`.
+   - Async Task: `mulai_tugas`, `status_tugas`, `tunggu_tugas`, `hapus_tugas` (isolasi koneksi DB di dalam worker thread).
+   - Realtime SSE &amp; WebSocket (`/ws`): `siarkan`, `siarkan_event`, `/events?channel=...`, `ws_siarkan`, `ws_kirim_event`, `tulis_log`, `tambah_log`, `daftar_log`, `baca_ekor_log`.
+   - List, Map, String, Fixed-Point 64-bit, Waktu WIB &amp; UUID: `panjang`, `tambah`, `hapus_indeks`, `sisip_indeks`, `balik`, `urutkan`, `cari_indeks`, `kunci_map`, `ada_kunci`, `ke_int`, `ke_float`, `ke_string`, `trim`, `potong`, `ganti`, `pecah`, `gabung`, `huruf_besar`, `huruf_kecil`, `ke_json`, `escape_json`, `bersih_sql`, `mutlak`, `pangkat`, `akar`, `bulatkan`, `acak`, `fp_kali_bagi`, `fp_persen`, `waktu_unix`, `tgl_wib`, `tambah_hari_wib`, `tambah_bulan_wib`, `selisih_hari_wib`, `uuid_acak`.
 
-6. POLA KODE PENDEK & EFEKTIF (UTAMAKAN SELALU):
-   - **Konversi angka & paging**: Gunakan `ke_int(trim(ke_string(val)))` dan aritmatika langsung, JANGAN membuat loop manual pemetaan karakter `"0".."9"` atau loop penjumlahan berulang untuk `OFFSET`.
-     - Rumus total halaman: `total_hal = (total_baris + per_hal - 1) / per_hal` (jika `total_baris > 0`, selain itu `1`). Rumus ini benar karena pembagian integer bersifat bulat.
-     - Rumus offset SQL: `offset_sql = hal * per_hal` (basis indeks `page=0, 1, ...`, tampilan ke pengguna `hal + 1`).
-   - **Query dinamis aman**: Gunakan `db_jalan_param(sql, ...)` dan `db_kueri_param(q, sql, ...)` dengan placeholder `?` untuk nilai input pengguna. Nama tabel/kolom dinamis harus dicek dengan daftar putih (lihat catatan `bersih_sql`).
-   - **Tugas asinkron & polling non-blocking**: Untuk proses berat (rekap/analitik/integrasi), pisahkan endpoint pemicu (`mulai_job.agam` yang memanggil `mulai_tugas` dan langsung mengembalikan `job_id`) dari endpoint pengecekan (`cek_job.agam` yang memanggil `status_tugas` untuk polling atau `tunggu_tugas` saat hasil akhir diminta) agar worker HTTP tidak terblokir. Panggil `hapus_tugas(job_id)` setelah hasil selesai dibaca agar tabel job tetap bersih. Jika tugas async mengakses database, selalu buka dan tutup koneksi database terpisah di dalam worker thread (jangan berbagi handle koneksi dengan request HTTP).
-   - **Real-time SSE & WebSocket**: Gunakan `siarkan` / `siarkan_event` untuk stream satu arah `/events` (termasuk `log:*`), dan gunakan `ws_siarkan` / `ws_kirim_event` untuk push/broadcast dua arah ke klien WebSocket di `/ws`. Keduanya berjalan bersamaan dengan buffer dan mutex terpisah.
-   - **Transaksi, ID Unik, Pembulatan Keuangan & Tanggal WIB**:
-     - Gunakan `uuid_acak()` untuk ID transaksi/order unik.
-     - Nominal rupiah sampai 9 kuintiliun muat sebagai integer 64-bit (tepat); kolom database `BIGINT`/`INTEGER` terbaca dan tertulis tepat 64-bit di SQLite dan MySQL/MariaDB.
-     - Untuk perhitungan **pajak, PPh, diskon, margin, atau persentase sensitif**, utamakan `fp_persen(amount, bps, "half_even")` atau `fp_kali_bagi(a, b, den, "half_up")` daripada `float` + `bulatkan(nominal, 2)` agar terhindar dari galat presisi biner. Tetap gunakan `bulatkan(x, 2)` bila input memang berupa angka float.
-     - Untuk tampilan tanggal/jam laporan, invoice, atau jatuh tempo di Indonesia, gunakan `tgl_wib(waktu_unix(), "iso_wib")` / `"ymd"`, `tambah_hari_wib`, `tambah_bulan_wib`, dan `selisih_hari_wib`.
-   - **Retensi file & notifikasi SMTP**: Untuk pembersihan file berpola tanggal `YYYYMMDD`, jalankan `hapus_file_tgl(..., 1)` (`dry_run`) terlebih dahulu sebelum `0`. Untuk pengiriman email notifikasi jatuh tempo, gunakan `kirim_email_smtp` dengan kredensial dari konfigurasi/env dan pemicu scheduler OS (bukan loop internal engine).
-   - **Output JSON cepat & Endpoint IoT (ESP32)**: Untuk API maupun perangkat mikrokontroler seperti ESP32, gunakan `respon json {"ok": 1, ...}` atau `db_semua_json(sql, ...)` + `header_http("Content-Type", "application/json; charset=utf-8")` + `respon raw hasil` daripada merangkai string JSON manual lewat loop.
-   - **Keamanan Form & Password**: Sertakan `<input type="hidden" name="_csrf" value="[@= trim(csrf_token()) @]">` pada form `POST` browser dan periksa `validasi_csrf() == 1`. Simpan password dengan `hash_pass` dan periksa login dengan `verifikasi_pass(input, tersimpan) == 1` (bukan `banding_aman`). Bandingkan token rahasia (bukan password) dengan `banding_aman(a, b) == 1`. Lindungi form login dengan `batas_laju`. Panggil `session_regenerasi()` setelah login berhasil. Selalu cetak output teks biasa memakai `[@= ... @]` atau `respon` (keduanya meng-escape HTML).
-   - **Sesi hanya dibuat bila dipakai**: halaman yang tidak memuat kata `session`/`csrf` tidak membuat file sesi sama sekali. Jangan memanggil fungsi sesi di halaman publik yang tidak membutuhkannya (mis. API ESP32), agar tidak menumpuk file.
-   - **File statis & download**: hanya tipe web umum (html, css, js, json, gambar, font, audio/video, pdf, zip, csv, dst.) yang bisa diakses langsung dari `AGAM_PUBLIC_DIR` (`public/`). [PERHATIAN] `kirim_file_statis` pada `main.c` v3.6.0 tidak lagi menyisipkan `Content-Disposition: attachment` otomatis untuk PDF/ZIP/CSV; jika butuh paksaan unduh, atur header di skrip `.agam` atau reverse proxy. Jangan menaruh rahasia di file `.json`/`.txt`/`.csv` di folder aplikasi. File `.pem`, `.env`, `.sql`, `.bak`, `.ini`, `.agam`, `.log` dan berawalan titik ditolak.
-   - **Export CSV dinamis (`.agam`)**: untuk fitur export seperti `sqlite_admin.agam`, pastikan memakai header unduhan (`Content-Type: text/csv; charset=utf-8` dan `Content-Disposition: attachment`), quoting nilai kolom (`"` -> `""`), serta validasi `rids` (hanya digit dan koma) pada `scope=selected`.
-   - **Upload**: ekstensi berbahaya (html, svg, js, xml, php, sh, exe, agam, dll.) selalu ditolak walau tercantum di `upload_allowed_ext`.
-   - **HTTPS, Shutdown, Build & Hot-Reload `agam.ini`**: Flag `Secure` pada cookie ditambahkan otomatis saat HTTPS (lihat `set_cookie`). Penghentian server (`SIGINT`/`SIGTERM` di Linux; di Windows `SetConsoleCtrlHandler` sudah aktif di `main.c`) menutup seluruh slot SSE aktif secara berurutan setelah jeda singkat, lalu membersihkan WebSocket (`agam_ws_cleanup()`), SSL (dan `agam_async_shutdown()` bila diaktifkan di `main.c`). Saat kompilasi Windows (`gcc`) maupun Linux (`Makefile`), sertakan `agam_ws.c` bersama `agam_vm.c` dan `main.c` (jangan masukkan file `.h` ke argumen `gcc`). Perubahan parameter `agam.ini` (termasuk `url_allow_private`, `sse_send_cap_kb`, `db_busy_timeout_ms`; kecuali `port`, `bind_address`, `max_workers`, dan sertifikat SSL) langsung aktif otomatis (*hot-reload*) tanpa restart server.
-          </pre>
+6. POLA KODE PENDEK &amp; EFEKTIF:
+   - Paging: `total_hal = (total_baris + per_hal - 1) / per_hal`, `offset_sql = hal * per_hal`.
+   - Pipeline IoT + SSE: `sensor_api.agam` (`POST /api/sensor` -> SQLite WAL `log_sensor` &amp; `sse_antrean`) + `sse_sensor.agam` (`GET /sse/sensor` -> `text/event-stream` + `: ping\n\n`).
+   - Build Windows/Linux: sertakan `agam_iot_transpile.c`, `agam_async_task.c`, `agam_smtp.c`, `agam_ws.c` bersama `main.c` dan `agam_vm.c` (jangan masukkan `.h` ke argumen `gcc`).</pre>
         </div>
       </div>
     </section>
@@ -839,8 +760,8 @@ Patuhi aturan sintaks dan runtime berikut secara ketat—JANGAN mengarang fitur 
     <!-- BOTTOM CTA -->
     <div class="container">
       <div class="cta-banner">
-        <h2>Siap Mencoba Agamtama Engine 3.6+?</h2>
-        <p>Unduh paket lengkap beserta dokumentasi referensi dan mulai bangun aplikasi web Anda hari ini.</p>
+        <h2>Siap Mencoba Agamtama Engine 4.2+?</h2>
+        <p>Unduh paket lengkap beserta dokumentasi referensi dan mulai bangun aplikasi web serta sketsa IoT Anda hari ini.</p>
         <div class="hero-actions" style="margin-bottom: 0;">
           <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="btn btn-primary">
             Unduh agamtama_v3.zip
@@ -863,7 +784,7 @@ Patuhi aturan sintaks dan runtime berikut secara ketat—JANGAN mengarang fitur 
       </div>
       <div class="foot-links">
         <a href="https://github.com/ilyasdarmawan/agamtama.github.io" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="manual_agamtama.html">Manual 3.6+</a>
+        <a href="manual_agamtama.html">Manual 4.2+</a>
         <a href="#ai-prompt">AI System Prompt</a>
         <a href="agamtama_v3.zip" download="agamtama_v3.zip">Download ZIP</a>
       </div>
