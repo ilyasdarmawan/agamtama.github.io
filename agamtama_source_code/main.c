@@ -1,6 +1,6 @@
 /*
  * AGAMTAMA ENGINE v3.6.0 (Modular Multi-Translation-Unit Architecture)
- * Main Orchestrator: Winsock HTTP Server, SSE Multiplexer, Worker Pool & Cron Scheduler
+ * Main Orchestrator: Winsock HTTP Server, SSE Multiplexer, Worker Pool, Cron Scheduler & IoT CLI
  */
 
 #define _WIN32_WINNT 0x0601
@@ -9,6 +9,7 @@
 #include "agam_compiler.h"
 #include "agam_vm.h"
 #include "agam_http_net.h"
+#include "agam_iot_transpile.h"
 #include <signal.h>
 #include "agam_ws.h"
 
@@ -480,8 +481,8 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
 
     if (status == 206) snprintf(extra, sizeof(extra), "Content-Range: bytes %lld-%lld/%llu\r\n", start, end, (unsigned long long)fsize);
     else if (status == 416) snprintf(extra, sizeof(extra), "Content-Range: bytes */%llu\r\n", (unsigned long long)fsize);
-    
-	const char *cache_ctl = (strncmp(mime, "video/", 6) == 0)
+
+    const char *cache_ctl = (strncmp(mime, "video/", 6) == 0)
         ? "public, max-age=3600"
         : "no-cache";
 
@@ -524,7 +525,6 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
         }
     }
 
-	
     return 1;
 }
 
@@ -550,7 +550,7 @@ static const char *teks_status_http(int st) {
         case 431: return "Request Header Fields Too Large";
         case 500: return "Internal Server Error";
         case 503: return "Service Unavailable";
-		case 507: return "Insufficient Storage";
+        case 507: return "Insufficient Storage";
         default:  return "OK";
     }
 }
@@ -1278,8 +1278,6 @@ static int baca_request_lengkap(AgamConn *c, AgamContext *ctx) {
     return 1;
 }
 
-/* Channel "global" dan "publik-*" terbuka. Channel lain harus terdaftar
- * di session "sse_channels" (dipisah koma), diisi oleh skrip setelah login. */
 static int sse_channel_diizinkan(AgamContext *ctx, const char *ch) {
     char sid[128] = "";
     char daftar[1024] = "";
@@ -1307,12 +1305,10 @@ static int ws_conn_recv_cb(void *ctx_ptr, char *buf, int len) {
 
 static int ws_conn_send_cb(void *ctx_ptr, const char *buf, int len) {
     return conn_send((AgamConn *)ctx_ptr, buf, len);
-
 }
 static void ws_default_on_msg(void *ctx_ptr, int opcode, const uint8_t *payload, size_t len, void *ud) {
     (void)ud;
     if (opcode == 0x1) {
-        /* Contoh echo + broadcast ke klien WS lain */
         agam_ws_broadcast_text((const char *)payload, len, ((AgamConn *)ctx_ptr)->sock);
     }
 }
@@ -1370,19 +1366,19 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
         }
         agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
     }
-	
-	if (strcmp(ctx->path_req, "/ws") == 0 && agam_ws_is_upgrade_request(ctx->req_buf)) {
-    if (agam_ws_handshake(c, ws_conn_send_cb, ctx->req_buf)) {
-        agam_ws_serve_client(
-            c, c->sock,
-	#ifdef AGAM_ENABLE_SSL
-				c->ssl,
-	#endif
-				ws_conn_recv_cb, ws_conn_send_cb, ws_default_on_msg, ctx
-			);
-		}
-		agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
-	}
+
+    if (strcmp(ctx->path_req, "/ws") == 0 && agam_ws_is_upgrade_request(ctx->req_buf)) {
+        if (agam_ws_handshake(c, ws_conn_send_cb, ctx->req_buf)) {
+            agam_ws_serve_client(
+                c, c->sock,
+#ifdef AGAM_ENABLE_SSL
+                c->ssl,
+#endif
+                ws_conn_recv_cb, ws_conn_send_cb, ws_default_on_msg, ctx
+            );
+        }
+        agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
+    }
 
     if (agam_stricmp(ctx->http_method, "OPTIONS") == 0) {
         ctx->http_status = 204;
@@ -1497,14 +1493,208 @@ static AgamThreadRet AGAM_THREAD_CALL sess_gc_thread(AgamThreadArg lpParam) {
     return AGAM_THREAD_RET(0);
 }
 
-int main(void) {
+static void print_iot_cli_usage(const char *prog) {
+    fprintf(stderr,
+        "Penggunaan IoT Transpiler Agamtama:\n"
+        "  %s --ke-ino <input.agam> [--target esp32|arduino] [-o <output.ino>] [--no-comments] [--no-strict]\n",
+        prog ? prog : "agamtama");
+}
+
+static int run_iot_cli(int argc, char **argv) {
+    const char *input_path = NULL;
+    const char *output_path = "sketch_agam.ino";
+    AgamIotOptions opts;
+    char err_buf[512] = "";
+    int rc;
+
+    memset(&opts, 0, sizeof(opts));
+    opts.target = AGAM_IOT_TARGET_ESP32;
+    opts.emit_comments = 1;
+    opts.strict_mode = 1;
+
+    for (int i = 1; i < argc; i++) {
+        if (agam_iot_is_cli_flag(argv[i])) {
+            if (i + 1 >= argc) {
+                print_iot_cli_usage(argv[0]);
+                return 2;
+            }
+            input_path = argv[++i];
+        } else if (strcmp(argv[i], "--target") == 0 || strcmp(argv[i], "-t") == 0) {
+            if (i + 1 >= argc || !agam_iot_parse_target(argv[++i], &opts.target)) {
+                fprintf(stderr, "Target tidak valid. Gunakan: esp32 atau arduino\n");
+                return 2;
+            }
+        } else if (strcmp(argv[i], "-o") == 0 || strcmp(argv[i], "--output") == 0) {
+            if (i + 1 >= argc) {
+                print_iot_cli_usage(argv[0]);
+                return 2;
+            }
+            output_path = argv[++i];
+        } else if (strcmp(argv[i], "--no-comments") == 0) {
+            opts.emit_comments = 0;
+        } else if (strcmp(argv[i], "--no-strict") == 0) {
+            opts.strict_mode = 0;
+        } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
+            print_iot_cli_usage(argv[0]);
+            return 0;
+        }
+    }
+
+    if (!input_path) {
+        print_iot_cli_usage(argv[0]);
+        return 2;
+    }
+
+    rc = agam_iot_transpile_file(input_path, output_path, &opts, err_buf, sizeof(err_buf));
+    if (rc != 0) {
+        fprintf(stderr, "Gagal transpile IoT (%d): %s\n", rc, err_buf[0] ? err_buf : "error tidak diketahui");
+        return (rc == -3) ? 3 : 1;
+    }
+
+    printf("Berhasil mengonversi '%s' -> '%s' (target: %s)\n",
+           input_path, output_path,
+           (opts.target == AGAM_IOT_TARGET_ESP32) ? "esp32" : "arduino");
+    return 0;
+}
+
+
+static void print_cli_usage(const char *prog) {
+    fprintf(stderr,
+        "Penggunaan Agamtama Engine:\n"
+        "  %s                                  Jalankan server HTTP/SSE/WS\n"
+        "  %s run <file.agam> [--json]         Jalankan skrip .agam tanpa server\n"
+        "  %s --check <file.agam>              Cek sintaks / validasi file .agam\n"
+        "  %s --ke-ino <input.agam> [--target esp32|arduino] [-o <output.ino>]\n",
+        prog ? prog : "agamtama",
+        prog ? prog : "agamtama",
+        prog ? prog : "agamtama",
+        prog ? prog : "agamtama");
+}
+
+static int run_script_cli(const char *script_path, int check_only, int raw_json) {
+    AgamContext *ctx;
+    int rc = 0;
+
+    if (!script_path || !script_path[0]) {
+        fprintf(stderr, "Path skrip .agam wajib diisi.\n");
+        return 2;
+    }
+    if (!agam_is_regular_file(script_path)) {
+        fprintf(stderr, "File tidak ditemukan: %s\n", script_path);
+        return 2;
+    }
+
+    ctx = agam_ctx_create();
+    if (!ctx) {
+        fprintf(stderr, "Gagal membuat AgamContext.\n");
+        return 1;
+    }
+
+    ctx->is_cron_job = 1;
+    snprintf(ctx->http_method, sizeof(ctx->http_method), "%s", check_only ? "CHECK" : "CLI");
+    snprintf(ctx->path_req, sizeof(ctx->path_req), "/%s", script_path);
+
+    if (check_only) {
+        /* Validasi awal dengan membaca skrip via jalur yang sama */
+        jalankan_file_agam(ctx, script_path);
+        if (ctx->has_runtime_err) {
+            fprintf(stderr, "[CHECK GAGAL] %s\n", ctx->runtime_err);
+            rc = 1;
+        } else {
+            printf("[CHECK OK] %s\n", script_path);
+            rc = 0;
+        }
+        agam_ctx_destroy(ctx);
+        return rc;
+    }
+
+    jalankan_file_agam(ctx, script_path);
+    if (ctx->has_runtime_err) {
+        fprintf(stderr, "[CLI ERROR] %s\n", ctx->runtime_err);
+        rc = 1;
+    } else if (ctx->html_buf && ctx->html_len > 0) {
+        if (raw_json) {
+            fwrite(ctx->html_buf, 1, (size_t)ctx->html_len, stdout);
+            if (ctx->html_buf[ctx->html_len - 1] != '\n') fputc('\n', stdout);
+        } else {
+            fwrite(ctx->html_buf, 1, (size_t)ctx->html_len, stdout);
+        }
+    }
+
+    agam_ctx_destroy(ctx);
+    return rc;
+}
+
+int main(int argc, char **argv) {
 #ifdef _WIN32
     WSADATA wsa;
+    int wsa_ready = 0;
 #endif
     AgamSocket server_sock;
     struct sockaddr_in addr;
     AgamIniConfig cfg;
     AgamTickMs last_sess_gc_ms = 0;
+    int rc_cli = 0;
+
+    for (int i = 1; i < argc; i++) {
+        if (agam_iot_is_cli_flag(argv[i])) {
+            return run_iot_cli(argc, argv);
+        }
+    }
+
+    if (argc >= 2 && (
+        strcmp(argv[1], "run") == 0 ||
+        strcmp(argv[1], "--check") == 0 ||
+        strcmp(argv[1], "--help") == 0 ||
+        strcmp(argv[1], "-h") == 0
+    )) {
+        int check_only = (strcmp(argv[1], "--check") == 0);
+        int raw_json = 0;
+        const char *target_file = NULL;
+
+        if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
+            print_cli_usage(argv[0]);
+            return 0;
+        }
+
+        if (check_only) {
+            if (argc < 3) {
+                print_cli_usage(argv[0]);
+                return 2;
+            }
+            target_file = argv[2];
+        } else {
+            for (int i = 2; i < argc; i++) {
+                if (strcmp(argv[i], "--json") == 0) raw_json = 1;
+                else if (!target_file) target_file = argv[i];
+            }
+            if (!target_file) {
+                print_cli_usage(argv[0]);
+                return 2;
+            }
+        }
+
+        agam_mutex_init(&g_ini_lock);
+        agam_mutex_init(&g_sse_lock);
+        agam_mutex_init(&g_cache_lock);
+        agam_mutex_init(&g_log_lock);
+        agam_mutex_init(&g_session_lock);
+        agam_mutex_init(&g_ip_lock);
+        agam_rate_limit_init();
+        agam_sem_init(&g_http_client_sem, AGAM_MAX_HTTP_CALLS, AGAM_MAX_HTTP_CALLS);
+#ifdef _WIN32
+        if (WSAStartup(MAKEWORD(2, 2), &wsa) == 0) wsa_ready = 1;
+#endif
+        agam_http_global_init();
+
+        rc_cli = run_script_cli(target_file, check_only, raw_json);
+
+        agam_http_global_cleanup();
+#ifdef _WIN32
+        if (wsa_ready) WSACleanup();
+#endif
+        return rc_cli;
+    }
 
     agam_mutex_init(&g_ini_lock);
     agam_mutex_init(&g_sse_lock);
@@ -1534,7 +1724,7 @@ int main(void) {
     if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) { printf("Gagal inisialisasi Winsock.\n"); return 1; }
 #endif
     agam_http_global_init();
-	agam_ws_init();
+    agam_ws_init();
 
 #ifdef AGAM_ENABLE_SSL
     if (cfg.ssl_enable) {
@@ -1705,7 +1895,7 @@ int main(void) {
 #ifdef AGAM_ENABLE_SSL
     cleanup_ssl_server();
 #endif
-	agam_ws_cleanup();
+    agam_ws_cleanup();
     agam_http_global_cleanup();
     AGAM_NET_CLEANUP();
     return 0;

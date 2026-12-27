@@ -22,7 +22,8 @@ SRCS = main.c \
        agam_smtp.c \
        agam_ws.c \
        agam_vm.c \
-       agam_async_task.c
+       agam_async_task.c \
+       agam_iot_transpile.c
 
 ifeq ($(USE_ZLIB_STUB),1)
 	SRCS += zlib_stub.c
@@ -33,7 +34,22 @@ endif
 OBJS   = $(SRCS:.c=.o)
 TARGET = agamtama
 
-.PHONY: all clean rebuild check-libs
+LITE_SRCS = main.c \
+            agam_core.c \
+            agam_compiler.c \
+            agam_crypto_sess.c \
+            agam_db.c \
+            agam_http_net.c \
+            agam_ai_analitik.c \
+            agam_smtp.c \
+            agam_ws.c \
+            agam_vm.c \
+            agam_async_task.c \
+            agam_iot_transpile.c
+LITE_OBJS   = $(LITE_SRCS:.c=.lite.o)
+LITE_TARGET = agamtama-lite
+
+.PHONY: all lite clean rebuild check-libs
 
 all: $(TARGET)
 
@@ -43,6 +59,15 @@ $(TARGET): $(OBJS)
 %.o: %.c $(wildcard *.h)
 	$(CC) $(CFLAGS) -c $< -o $@
 
+lite: CFLAGS += -DAGAM_IOT_LITE_BUILD
+lite: $(LITE_TARGET)
+
+$(LITE_TARGET): $(LITE_OBJS)
+	$(CC) -pthread $(LITE_OBJS) -o $@ -lsqlite3 -ldl -lm
+
+%.lite.o: %.c $(wildcard *.h)
+	$(CC) -O2 -Wall -Wextra -Wno-format-truncation -pthread -D_GNU_SOURCE -DAGAM_IOT_LITE_BUILD -c $< -o $@
+
 rebuild: clean all
 
 check-libs:
@@ -50,4 +75,4 @@ check-libs:
 	@echo "MYSQL_LIBS   = $(MYSQL_LIBS)"
 
 clean:
-	rm -f $(OBJS) $(TARGET)
+	rm -f $(OBJS) $(LITE_OBJS) $(TARGET) $(LITE_TARGET)
