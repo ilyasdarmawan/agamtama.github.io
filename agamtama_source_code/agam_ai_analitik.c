@@ -1,3 +1,4 @@
+#include "agam_data.h"
 #include "agam_ai_analitik.h"
 #include "agam_db.h"
 #include "agam_http_net.h"
@@ -584,6 +585,13 @@ static void ekstrak_teks_respons_llm(const char *raw_json, char **out_text_heap)
         return;
     }
 
+    /* 2b. Format asli Ollama /api/chat: message.content */
+    ekstrak_json_path(raw_json, "message.content", buf, cap);
+    if (buf[0] != '\0') {
+        *out_text_heap = buf;
+        return;
+    }
+
     /* 3. Format Ollama /api/generate: response */
     ekstrak_json_path(raw_json, "response", buf, cap);
     if (buf[0] != '\0') {
@@ -674,7 +682,7 @@ AgamValue *tanya_llm_arena(AgamContext *ctx, const char *prompt, const char *kon
     if (agam_stricmp(provider, "openai") == 0 || agam_stricmp(provider, "groq") == 0 ||
         agam_stricmp(provider, "openrouter") == 0 || agam_stricmp(provider, "ollama") == 0) {
         snprintf(payload, payload_cap,
-                 "{\"model\":\"%s\",\"messages\":[{\"role\":\"user\",\"content\":\"%s\"}]}",
+                 "{\"model\":\"%s\",\"messages\":[{\"role\":\"user\",\"content\":\"%s\"}],\"stream\":false}",
                  escape_json_arena(ar, model), esc_prompt);
         if (api_key && api_key[0] != '\0') {
             snprintf(headers, sizeof(headers), "Authorization: Bearer %s\r\n", api_key);
@@ -806,7 +814,7 @@ static void agam_rag_proses_teks_file(const char *sumber, const char *content,
         memcpy(chunk, content + pos, len);
         chunk[len] = '\0';
         agam_str_lower_ascii(chunk, c_low, len + 1);
-        skor = agam_hitung_skor_token(q_low, c_low);
+        skor = agam_hitung_skor_token(q_low, c_low) + agam_skor_mirip(q_low, c_low);
         if (skor > 0) {
             snprintf(label, sizeof(label), "file:%s#%d", sumber, chunk_idx + 1);
             agam_rag_tambah_kandidat(hits, count, cap, label, chunk, skor);
@@ -926,7 +934,7 @@ AgamValue *rag_ambil_konteks_arena(AgamContext *ctx, const char *pertanyaan,
                 if (!isi[0]) continue;
                 snprintf(gabung, sizeof(gabung), "%s %s", judul, isi);
                 agam_str_lower_ascii(gabung, g_low, sizeof(g_low));
-                skor = agam_hitung_skor_token(q_low, g_low) + 2;
+                skor = agam_hitung_skor_token(q_low, g_low) + agam_skor_mirip(q_low, g_low) + 2;
                 snprintf(label, sizeof(label), "db:%s%s%s",
                          sumber[0] ? sumber : "dokumen_chunks",
                          cidx[0] ? "#" : "",

@@ -740,7 +740,7 @@ void set_script_error_ex(AgamContext *ctx, const char *file, int line, const cha
 
     if (!ctx->has_runtime_err) {
         ctx->has_runtime_err = 1;
-        if (cfg.debug_error) {
+        if (cfg.debug_error || (ctx->is_cron_job && strcmp(ctx->http_method, "CHECK") == 0)) {
             snprintf(ctx->runtime_err, sizeof(ctx->runtime_err), "%s", full_detail);
         } else {
             snprintf(ctx->runtime_err, sizeof(ctx->runtime_err),
@@ -959,6 +959,8 @@ void muat_konfigurasi_ini(const char *path, AgamIniConfig *out_cfg) {
         } else if (strcmp(line, "cron_menit") == 0) {
             int m = atoi(eq + 1);
             if (m >= 0 && m <= 59) g_ini.cron_menit = m;
+        } else if (strcmp(line, "exec_aktif") == 0) {
+            g_ini.exec_aktif = (atoi(eq + 1) == 1) ? 1 : 0;
         } else if (strcmp(line, "cron_script") == 0) {
             if (eq[1] != '\0' && strstr(eq + 1, "..") == NULL)
                 snprintf(g_ini.cron_script, sizeof(g_ini.cron_script), "%s", eq + 1);

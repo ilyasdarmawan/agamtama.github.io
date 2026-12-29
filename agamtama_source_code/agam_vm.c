@@ -2,6 +2,8 @@
 #include <math.h>
 #include <errno.h>
 #include <ctype.h>
+#include "agam_exec.h"
+#include "agam_data.h"
 #include "agam_vm.h"
 #include <limits.h>
 #include "agam_crypto_sess.h"
@@ -924,6 +926,49 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         if (argc >= 3 && args[2]) win = val_to_int(args[2]);
         return val_new_int(ar, agam_rate_limit_hit(key, mx, win));
     }
+    if ((agam_stricmp(fname, "jalankan_program") == 0 ||
+         agam_stricmp(fname, "buka_program") == 0) && argc >= 1) {
+        /* CLI/cron selalu lokal; dari web hanya boleh dari komputer ini */
+        int lokal = ctx->is_cron_job ||
+                    strcmp(ctx->client_ip, "127.0.0.1") == 0 ||
+                    strcmp(ctx->client_ip, "::1") == 0 ||
+                    strcmp(ctx->client_ip, "::ffff:127.0.0.1") == 0;
+        const char *cmd = val_to_cstr_arena(ar, args[0]);
+        char *hasil;
+        AgamValue *v;
+        if (!g_ini.exec_aktif || !lokal) {
+            return val_new_str(ar, "[ditolak] butuh exec_aktif = 1 dan akses lokal");
+        }
+        if (agam_stricmp(fname, "buka_program") == 0) {
+            return val_new_int(ar, agam_buka_program(cmd));
+        }
+        hasil = malloc(65536);
+        if (!hasil) return val_new_str(ar, "");
+        agam_jalankan_program(cmd, hasil, 65536);
+        v = val_new_str(ar, hasil);
+        free(hasil);
+        return v;
+    }
+    if (agam_stricmp(fname, "ekspor_csv") == 0 && argc >= 2) {
+        const char *sql_s = val_to_cstr_arena(ar, args[0]);
+        const char *path_s = val_to_cstr_arena(ar, args[1]);
+        return agam_ekspor_csv(ctx, sql_s, path_s, argc >= 3 ? val_to_cstr_arena(ar, args[2]) : ";", line);
+    }
+    if (agam_stricmp(fname, "cari_mirip") == 0 && argc >= 2) {
+        const char *kata_s = val_to_cstr_arena(ar, args[0]);
+        return agam_cari_mirip(ctx, kata_s, val_to_cstr_arena(ar, args[1]), line);
+    }
+    if (agam_stricmp(fname, "ekspor_json") == 0 && argc >= 2) {
+        const char *sql_s = val_to_cstr_arena(ar, args[0]);
+        return agam_ekspor_json(ctx, sql_s, val_to_cstr_arena(ar, args[1]), line);
+    }
+    if (agam_stricmp(fname, "backup_db") == 0 && argc >= 1) {
+        return agam_backup_db(ctx, val_to_cstr_arena(ar, args[0]));
+    }
+    if (agam_stricmp(fname, "impor_csv") == 0 && argc >= 2) {
+        const char *path_s = val_to_cstr_arena(ar, args[0]);
+        return agam_impor_csv(ctx, path_s, val_to_cstr_arena(ar, args[1]), line);
+    }
     if (agam_stricmp(fname, "ip_klien") == 0) {
         return val_new_str(ar, ctx->client_ip[0] ? ctx->client_ip : "");
     }
@@ -991,7 +1036,7 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         return val_new_int(ar, 1);
     }
     if (agam_stricmp(fname, "db_transaksi_mulai") == 0) {
-        db_jalan_helper(ctx, "BEGIN IMMEDIATE TRANSACTION;", line);
+        db_jalan_helper(ctx, ctx->db_driver == AGAM_DB_MYSQL ? "START TRANSACTION" : "BEGIN IMMEDIATE TRANSACTION;", line);
         return val_new_int(ar, ctx->has_runtime_err ? 0 : 1);
     }
     if (agam_stricmp(fname, "db_transaksi_simpan") == 0) {
@@ -2391,7 +2436,25 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     }
     fclose(f);
 
-    proc_src = preprocess_agam_source(raw_src);
+    {
+        /* setiap [@agam, [@=, [@raw wajib punya @] sebelum tag berikutnya */
+        const char *p = raw_src;
+        while ((p = strstr(p, "[@")) != NULL) {
+            const char *tutup, *q;
+            if (strncmp(p, "[@agam", 6) != 0 && strncmp(p, "[@=", 3) != 0 && strncmp(p, "[@raw", 5) != 0) { p += 2; continue; }
+            tutup = strstr(p + 3, "@]");
+            q = p + 2;
+            while ((q = strstr(q, "[@")) != NULL && strncmp(q, "[@agam", 6) != 0 && strncmp(q, "[@=", 3) != 0 && strncmp(q, "[@raw", 5) != 0) q += 2;
+            if (!tutup || (q && q < tutup)) {
+                int baris = 1;
+                for (q = raw_src; q < p; q++) baris += *q == '\n';
+                set_script_error_ex(ctx, clean_name, baris, "tag [@ belum ditutup @]", NULL);
+                break;
+            }
+            p = tutup + 2;
+        }
+    }
+    proc_src = ctx->has_runtime_err ? NULL : preprocess_agam_source(raw_src);
     free(raw_src);
     if (!proc_src) {
         set_script_error(ctx, 1, "gagal memproses blok [@agam ... @]");
@@ -2404,6 +2467,14 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     butuh_sesi = sumber_butuh_session(proc_src);
     chunk = get_cached_chunk(ctx, resolved_path, clean_name, proc_src);
     free(proc_src);
+
+    /* --check: cukup kompilasi, jangan dijalankan */
+    if (chunk && ctx->is_cron_job && strcmp(ctx->http_method, "CHECK") == 0) {
+        agam_chunk_release(chunk);
+        if (is_include) ctx->include_depth--;
+        else if (guard_owner) agam_guard_release_request(ctx);
+        return;
+    }
 
     if (!chunk) {
         set_script_error(ctx, 1, "gagal mengompilasi skrip menjadi bytecode");

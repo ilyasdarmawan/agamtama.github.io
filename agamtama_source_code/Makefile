@@ -23,7 +23,10 @@ SRCS = main.c \
        agam_ws.c \
        agam_vm.c \
        agam_async_task.c \
-       agam_iot_transpile.c
+       agam_iot_transpile.c \
+       agam_mcp.c \
+       agam_exec.c \
+       agam_data.c
 
 ifeq ($(USE_ZLIB_STUB),1)
 	SRCS += zlib_stub.c
@@ -45,7 +48,10 @@ LITE_SRCS = main.c \
             agam_ws.c \
             agam_vm.c \
             agam_async_task.c \
-            agam_iot_transpile.c
+            agam_iot_transpile.c \
+       agam_mcp.c \
+       agam_exec.c \
+       agam_data.c
 LITE_OBJS   = $(LITE_SRCS:.c=.lite.o)
 LITE_TARGET = agamtama-lite
 

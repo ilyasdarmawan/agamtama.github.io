@@ -519,7 +519,20 @@ typedef struct {
     int err;
     LoopContext loops[AGAM_MAX_LOOP_DEPTH];
     int loop_depth;
+    int tutup;              /* 1 bila daftar statement ditutup end/next/else */
+    int jenis;              /* kata sesudah end (if/while/for/fungsi), 0 bila end saja */
+    int err_line;
+    char err_msg[96];
 } Compiler;
+
+/* catat kesalahan sintaks pertama */
+static void comp_gagal(Compiler *c, int line, const char *msg) {
+    if (!c->err) {
+        c->err = 1;
+        c->err_line = line;
+        snprintf(c->err_msg, sizeof(c->err_msg), "%s", msg);
+    }
+}
 
 static void comp_next(Compiler *c) {
     free_token(&c->cur);
@@ -538,7 +551,7 @@ static void comp_postfix(Compiler *c) {
             int ln = c->cur.line;
             comp_next(c);
             comp_expr(c);
-            if (c->cur.type == TOK_RBRACKET) comp_next(c);
+            if (c->cur.type == TOK_RBRACKET) comp_next(c); else comp_gagal(c, ln, "kurang tanda ]");
             if (chunk_emit(c->ch, OP_INDEX_GET, 0, 0, ln) < 0) c->err = 1;
         } else if (c->cur.type == TOK_DOT) {
             int ln = c->cur.line;
@@ -619,7 +632,7 @@ static void comp_primary(Compiler *c) {
     if (t.type == TOK_LPAREN) {
         comp_next(c);
         comp_expr(c);
-        if (c->cur.type == TOK_RPAREN) comp_next(c);
+        if (c->cur.type == TOK_RPAREN) comp_next(c); else comp_gagal(c, ln, "kurang tanda )");
         comp_postfix(c);
         return;
     }
@@ -632,7 +645,7 @@ static void comp_primary(Compiler *c) {
             if (c->cur.type == TOK_COMMA) comp_next(c);
             else break;
         }
-        if (c->cur.type == TOK_RBRACKET) comp_next(c);
+        if (c->cur.type == TOK_RBRACKET) comp_next(c); else comp_gagal(c, ln, "kurang tanda ]");
         comp_postfix(c);
         return;
     }
@@ -653,7 +666,7 @@ static void comp_primary(Compiler *c) {
             if (c->cur.type == TOK_COMMA) comp_next(c);
             else break;
         }
-        if (c->cur.type == TOK_RBRACE) comp_next(c);
+        if (c->cur.type == TOK_RBRACE) comp_next(c); else comp_gagal(c, ln, "kurang tanda }");
         comp_postfix(c);
         return;
     }
@@ -687,7 +700,7 @@ static void comp_primary(Compiler *c) {
                 snprintf(qn, sizeof(qn), "%s", c->cur.text);
                 comp_next(c);
             }
-            if (c->cur.type == TOK_RPAREN) comp_next(c);
+            if (c->cur.type == TOK_RPAREN) comp_next(c); else comp_gagal(c, ln, "kurang tanda )");
             qidx = chunk_add_str(c->ch, qn);
             if (qidx < 0 || chunk_emit(c->ch, OP_DB_BARIS, qidx, 0, ln) < 0) c->err = 1;
             return;
@@ -704,7 +717,7 @@ static void comp_primary(Compiler *c) {
                 if (c->cur.type == TOK_COMMA) comp_next(c);
                 else break;
             }
-            if (c->cur.type == TOK_RPAREN) comp_next(c);
+            if (c->cur.type == TOK_RPAREN) comp_next(c); else comp_gagal(c, ln, "kurang tanda )");
             if (chunk_emit(c->ch, OP_CALL_FUNC, fn_name_idx, argc, ln) < 0) c->err = 1;
             comp_postfix(c);
             return;
@@ -716,7 +729,7 @@ static void comp_primary(Compiler *c) {
         return;
     }
 
-    if (chunk_emit(c->ch, OP_LOAD_NIL, 0, 0, ln) < 0) c->err = 1;
+    comp_gagal(c, ln, "ekspresi tidak lengkap");
 }
 
 static void comp_mul(Compiler *c) {
@@ -793,6 +806,7 @@ static void comp_expr(Compiler *c) {
 
 static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int *saw_else) {
     if (saw_else) *saw_else = 0;
+    int ditutup = 0, jenis = 0;
     while (!c->err && c->cur.type != TOK_EOF) {
         Token tok = c->cur;
         int ln = tok.line;
@@ -802,23 +816,32 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
             continue;
         }
         if (stop_on_else && tok.type == TOK_ELSEIF) {
+            ditutup = 1;
             if (saw_else) *saw_else = 2;
             comp_next(c);
             break;
         }
         if (stop_on_else && tok.type == TOK_ELSE) {
+            ditutup = 1;
             if (saw_else) *saw_else = 1;
             comp_next(c);
             break;
         }
         if (tok.type == TOK_END) {
+            int baris_end = tok.line;
+            ditutup = 1;
+            jenis = 0;
             comp_next(c);
-            if (c->cur.type == TOK_IF || c->cur.type == TOK_WHILE || c->cur.type == TOK_FOR || c->cur.type == TOK_FUNGSI) {
+            if (c->cur.line == baris_end &&
+                (c->cur.type == TOK_IF || c->cur.type == TOK_WHILE || c->cur.type == TOK_FOR || c->cur.type == TOK_FUNGSI)) {
+                jenis = c->cur.type;
                 comp_next(c);
             }
             break;
         }
         if (stop_on_next && tok.type == TOK_NEXT) {
+            ditutup = 1;
+            jenis = TOK_NEXT;
             comp_next(c);
             if (c->cur.type == TOK_IDENT) comp_next(c);
             break;
@@ -844,11 +867,13 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
                     if (c->cur.type == TOK_COMMA) comp_next(c);
                     else break;
                 }
-                if (c->cur.type == TOK_RPAREN) comp_next(c);
+                if (c->cur.type == TOK_RPAREN) comp_next(c); else comp_gagal(c, ln, "kurang tanda )");
             }
             jmp_over = chunk_emit(c->ch, OP_JMP, 0, 0, ln);
             fn.entry_ip = c->ch->code_len;
             comp_stmt_list(c, 0, 0, NULL);
+            if (!c->tutup) comp_gagal(c, ln, "fungsi belum ditutup end fungsi");
+            else if (c->jenis && c->jenis != TOK_FUNGSI) comp_gagal(c, ln, "fungsi ditutup dengan penutup yang salah");
             if (chunk_emit(c->ch, OP_RET, 0, 0, ln) < 0) c->err = 1;
             chunk_patch_jmp(c->ch, jmp_over, c->ch->code_len);
             if (c->ch->func_count < 64 && fn.name[0] != '\0') {
@@ -943,6 +968,8 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
             if (c->cur.type == TOK_THEN) comp_next(c);
             jmp_false = chunk_emit(c->ch, OP_JMP_IF_FALSE, 0, 0, ln);
             comp_stmt_list(c, 1, stop_on_next, &branch_mode);
+            if (!c->tutup) comp_gagal(c, ln, "if belum ditutup end if");
+                else if (c->cur.type != TOK_ELSE && c->cur.type != TOK_ELSEIF && c->jenis && c->jenis != TOK_IF) comp_gagal(c, ln, "if ditutup dengan penutup yang salah");
 
             while (!c->err && branch_mode == 2) {
                 int eln = c->cur.line;
@@ -954,6 +981,8 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
                 if (c->cur.type == TOK_THEN) comp_next(c);
                 jmp_false = chunk_emit(c->ch, OP_JMP_IF_FALSE, 0, 0, eln);
                 comp_stmt_list(c, 1, stop_on_next, &branch_mode);
+                if (!c->tutup) comp_gagal(c, ln, "if belum ditutup end if");
+                else if (c->cur.type != TOK_ELSE && c->cur.type != TOK_ELSEIF && c->jenis && c->jenis != TOK_IF) comp_gagal(c, ln, "if ditutup dengan penutup yang salah");
             }
 
             if (branch_mode == 1) {
@@ -962,6 +991,8 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
                 }
                 chunk_patch_jmp(c->ch, jmp_false, c->ch->code_len);
                 comp_stmt_list(c, 0, stop_on_next, NULL);
+                if (!c->tutup) comp_gagal(c, ln, "else belum ditutup end if");
+                else if (c->jenis && c->jenis != TOK_IF) comp_gagal(c, ln, "else ditutup dengan penutup yang salah");
             } else {
                 chunk_patch_jmp(c->ch, jmp_false, c->ch->code_len);
             }
@@ -989,6 +1020,8 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
             if (c->cur.type == TOK_DO || c->cur.type == TOK_THEN) comp_next(c);
             jmp_exit = chunk_emit(c->ch, OP_JMP_IF_FALSE, 0, 0, ln);
             comp_stmt_list(c, 0, 1, NULL);
+            if (!c->tutup) comp_gagal(c, ln, "while belum ditutup end while");
+            else if (c->jenis && c->jenis != TOK_WHILE && c->jenis != TOK_NEXT) comp_gagal(c, ln, "while ditutup dengan penutup yang salah");
             if (chunk_emit(c->ch, OP_JMP, loop_start, 0, ln) < 0) c->err = 1;
             chunk_patch_jmp(c->ch, jmp_exit, c->ch->code_len);
             if (lc) {
@@ -1063,6 +1096,8 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
             jmp_exit = chunk_emit(c->ch, OP_JMP_IF_FALSE, 0, 0, ln);
 
             comp_stmt_list(c, 0, 1, NULL);
+            if (!c->tutup) comp_gagal(c, ln, "for belum ditutup next");
+            else if (c->jenis && c->jenis != TOK_FOR && c->jenis != TOK_NEXT) comp_gagal(c, ln, "for ditutup dengan penutup yang salah");
 
             step_ip = c->ch->code_len;
             if (chunk_emit(c->ch, OP_LOAD_VAR, vidx, 0, ln) < 0) c->err = 1;
@@ -1248,7 +1283,7 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
                 if (vidx < 0 || chunk_emit(c->ch, OP_LOAD_VAR, vidx, 0, ln) < 0) c->err = 1;
                 comp_next(c);
                 comp_expr(c);
-                if (c->cur.type == TOK_RBRACKET) comp_next(c);
+                if (c->cur.type == TOK_RBRACKET) comp_next(c); else comp_gagal(c, ln, "kurang tanda ]");
                 if (c->cur.type == TOK_ASSIGN) {
                     comp_next(c);
                     comp_expr(c);
@@ -1285,7 +1320,7 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
                     if (c->cur.type == TOK_COMMA) comp_next(c);
                     else break;
                 }
-                if (c->cur.type == TOK_RPAREN) comp_next(c);
+                if (c->cur.type == TOK_RPAREN) comp_next(c); else comp_gagal(c, ln, "kurang tanda )");
                 if (chunk_emit(c->ch, OP_CALL_FUNC, fn_idx, argc, ln) < 0) c->err = 1;
                 if (chunk_emit(c->ch, OP_STORE_VAR, chunk_add_str(c->ch, "_"), 1 | (64 << 8), ln) < 0) c->err = 1;
                 continue;
@@ -1295,6 +1330,8 @@ static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int 
 
         comp_next(c);
     }
+    c->tutup = ditutup;
+    c->jenis = jenis;
 }
 
 AgamChunk *compile_source_to_chunk(AgamContext *ctx, const char *filename, const char *src) {
@@ -1317,7 +1354,10 @@ AgamChunk *compile_source_to_chunk(AgamContext *ctx, const char *filename, const
         return NULL;
     }
     comp_stmt_list(&comp, 0, 0, NULL);
+    if (!comp.err && (comp.tutup || comp.cur.type != TOK_EOF))
+        comp_gagal(&comp, comp.cur.line, "end atau next tanpa pasangan");
     free_token(&comp.cur);
+    if (comp.err && comp.err_msg[0]) set_script_error(ctx, comp.err_line, comp.err_msg);
     if (comp.err || chunk_emit(ch, OP_HALT, 0, 0, 1) < 0) {
         agam_chunk_free(ch);
         return NULL;

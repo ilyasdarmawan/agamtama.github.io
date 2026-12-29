@@ -387,7 +387,8 @@ static int validasi_signature_file_upload(const char *filename, const unsigned c
         }
         return 1;
     }
-    return 1;
+    /* Fail-closed: ekstensi tanpa aturan signature eksplisit ditolak */
+    return 0;
 }
 
 static int ekstensi_upload_berbahaya(const char *ext_low) {
@@ -880,7 +881,7 @@ static void ambil_cookie_val(const char *req, const char *key, char *out, size_t
 static void sentuh_session_sid_locked(const char *sid) {
     char tfile[256];
     char buf[64];
-    if (!sid || sid[0] == '\0') return;
+    if (!sid || !is_valid_hex_session_id(sid)) return;
     snprintf(tfile, sizeof(tfile), "%s/%s_meta.sess", AGAM_SESSION_DIR, sid);
     snprintf(buf, sizeof(buf), "%lu", (unsigned long)agam_tick_ms());
     tulis_file_atomik(tfile, buf, strlen(buf));
@@ -929,7 +930,7 @@ static void hapus_semua_file_sid_locked(const char *sid) {
     char name[256];
     int is_dir = 0, is_link = 0;
     AgamDir *dir;
-    if (!sid || sid[0] == '\0') return;
+    if (!sid || !is_valid_hex_session_id(sid)) return;
     dir = agam_dir_open(AGAM_SESSION_DIR);
     if (!dir) return;
     while (agam_dir_next(dir, name, sizeof(name), &is_dir, &is_link)) {
@@ -1058,7 +1059,7 @@ void session_set_helper(AgamContext *ctx, const char *key, const char *val, int 
         return;
     }
     pastikan_session_aktif(ctx);
-    if (ctx->session_id[0] == '\0') return;
+    if (!is_valid_hex_session_id(ctx->session_id)) return;
     while (key[i] && o < sizeof(safe_key) - 1) {
         unsigned char ch = (unsigned char)key[i++];
         if (isalnum(ch) || ch == '_') safe_key[o++] = (char)ch;
@@ -1082,7 +1083,7 @@ void session_get_helper(AgamContext *ctx, const char *key, char *out, size_t cap
     if (cap > 0) out[0] = '\0';
     if (!key || key[0] == '\0' || cap == 0) return;
     pastikan_session_aktif(ctx);
-    if (ctx->session_id[0] == '\0') return;
+    if (!is_valid_hex_session_id(ctx->session_id)) return;
     while (key[i] && o < sizeof(safe_key) - 1) {
         unsigned char ch = (unsigned char)key[i++];
         if (isalnum(ch) || ch == '_') safe_key[o++] = (char)ch;
@@ -1106,14 +1107,14 @@ void session_clear_all_helper(AgamContext *ctx) {
     if (!ctx) return;
 
     agam_mutex_lock(&g_session_lock);
-    if (ctx->session_id[0] != '\0') {
+    if (is_valid_hex_session_id(ctx->session_id)) {
         hapus_semua_file_sid_locked(ctx->session_id);
     } else {
         char raw_sid[128] = "";
         char clean_sid[128] = "";
         ambil_cookie_val(ctx->req_buf, "AGAM_SESSID", raw_sid, sizeof(raw_sid));
         sanitasi_session_id(raw_sid, clean_sid, sizeof(clean_sid));
-        if (clean_sid[0] != '\0') {
+        if (is_valid_hex_session_id(clean_sid)) {
             hapus_semua_file_sid_locked(clean_sid);
         }
     }
@@ -1132,7 +1133,7 @@ void session_hapus_helper(AgamContext *ctx, const char *key) {
     size_t i = 0, o = 0;
     if (!key || key[0] == '\0') return;
     pastikan_session_aktif(ctx);
-    if (ctx->session_id[0] == '\0') return;
+    if (!is_valid_hex_session_id(ctx->session_id)) return;
     while (key[i] && o < sizeof(safe_key) - 1) {
         unsigned char ch = (unsigned char)key[i++];
         if (isalnum(ch) || ch == '_') safe_key[o++] = (char)ch;
@@ -1157,7 +1158,7 @@ void session_regenerasi_helper(AgamContext *ctx, int line) {
 
     if (!ctx || ctx->is_cron_job) return;
     pastikan_session_aktif(ctx);
-    if (ctx->session_id[0] == '\0') return;
+    if (!is_valid_hex_session_id(ctx->session_id)) return;
 
     snprintf(old_sid, sizeof(old_sid), "%s", ctx->session_id);
     if (!generate_csprng_hex(16, new_sid, sizeof(new_sid)) ||

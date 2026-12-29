@@ -235,6 +235,7 @@ typedef struct {
     int cron_jam;
     int cron_menit;
     char cron_script[128];
+    int exec_aktif;
     int ssl_enable;
     char ssl_cert[256];
     char ssl_key[256];

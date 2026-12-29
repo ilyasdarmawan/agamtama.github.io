@@ -166,109 +166,6 @@ static int cetak_baris_sql(void *user_ctx, int argc, char **argv, char **azColNa
     return 0;
 }
 
-static void tutup_semua_cursor(AgamContext *ctx) {
-    int i;
-    if (!ctx) return;
-    for (i = 0; i < AGAM_MAX_CURSORS; i++) {
-        if (ctx->cursors[i].active) {
-            if (ctx->cursors[i].stmt) {
-                sqlite3_finalize(ctx->cursors[i].stmt);
-                ctx->cursors[i].stmt = NULL;
-            }
-#ifdef AGAM_ENABLE_MYSQL
-            if (ctx->cursors[i].my_res) {
-                mysql_free_result(ctx->cursors[i].my_res);
-                ctx->cursors[i].my_res = NULL;
-            }
-            ctx->cursors[i].my_row = NULL;
-            ctx->cursors[i].my_lengths = NULL;
-            ctx->cursors[i].my_num_fields = 0;
-#endif
-            ctx->cursors[i].driver = AGAM_DB_NONE;
-            ctx->cursors[i].active = 0;
-            ctx->cursors[i].done = 0;
-            ctx->cursors[i].name[0] = '\0';
-        }
-    }
-}
-
-static AgamDbCursor *find_cursor(AgamContext *ctx, const char *name) {
-    int i;
-    if (!ctx || !name) return NULL;
-    for (i = 0; i < AGAM_MAX_CURSORS; i++) {
-        if (ctx->cursors[i].active && strcmp(ctx->cursors[i].name, name) == 0) {
-            return &ctx->cursors[i];
-        }
-    }
-    return NULL;
-}
-
-static AgamDbCursor *alloc_cursor_slot(AgamContext *ctx, const char *qname, int line) {
-    AgamDbCursor *cur;
-    int i;
-    if (!db_is_open(ctx)) {
-        set_script_error(ctx, line, "database belum terbuka");
-        return NULL;
-    }
-    if (!qname || qname[0] == '\0') {
-        set_script_error(ctx, line, "nama kueri kosong");
-        return NULL;
-    }
-    cur = find_cursor(ctx, qname);
-    if (cur) {
-        if (cur->stmt) sqlite3_finalize(cur->stmt);
-        cur->stmt = NULL;
-#ifdef AGAM_ENABLE_MYSQL
-        if (cur->my_res) mysql_free_result(cur->my_res);
-        cur->my_res = NULL;
-        cur->my_row = NULL;
-        cur->my_lengths = NULL;
-        cur->my_num_fields = 0;
-#endif
-        cur->driver = ctx->db_driver;
-        cur->done = 0;
-        return cur;
-    }
-    for (i = 0; i < AGAM_MAX_CURSORS; i++) {
-        if (!ctx->cursors[i].active) {
-            cur = &ctx->cursors[i];
-            memset(cur, 0, sizeof(*cur));
-            snprintf(cur->name, sizeof(cur->name), "%s", qname);
-            cur->driver = ctx->db_driver;
-            cur->active = 1;
-            return cur;
-        }
-    }
-    set_script_error(ctx, line, "batas jumlah kueri aktif tercapai");
-    return NULL;
-}
-
-static int bind_sqlite_params(AgamContext *ctx, sqlite3_stmt *stmt, AgamValue **params, int param_count, int line) {
-    int i;
-    for (i = 0; i < param_count; i++) {
-        int idx = i + 1;
-        AgamValue *v = params[i];
-        int rc;
-        if (!v || v->kind == VAL_NIL) {
-            rc = sqlite3_bind_null(stmt, idx);
-        } else if (v->kind == VAL_INT) {
-            rc = sqlite3_bind_int64(stmt, idx, (sqlite3_int64)v->as.i_val);
-        } else if (v->kind == VAL_FLOAT) {
-            rc = sqlite3_bind_double(stmt, idx, v->as.f_val);
-        } else {
-            const char *s = val_to_cstr_arena(&ctx->arena, v);
-            rc = sqlite3_bind_text(stmt, idx, s, -1, SQLITE_TRANSIENT);
-        }
-        if (rc != SQLITE_OK) {
-            char buf[320];
-            snprintf(buf, sizeof(buf), "gagal mengikat parameter SQL #%d: %s", idx, sqlite3_errmsg(ctx->db));
-            set_script_error(ctx, line, buf);
-            return 0;
-        }
-    }
-    return 1;
-}
-
 #ifdef AGAM_ENABLE_MYSQL
 typedef struct {
     MYSQL_BIND *binds;
@@ -425,6 +322,7 @@ static int mysql_result_pack_init(MYSQL_STMT *stmt, MYSQL_RES *meta, AgamMysqlRe
             mysql_result_pack_free(rp);
             return 0;
         }
+        rp->bufs[i][0] = '\0';
         rp->caps[i] = want;
         rp->binds[i].buffer_type = MYSQL_TYPE_STRING;
         rp->binds[i].buffer = rp->bufs[i];
@@ -439,6 +337,17 @@ static int mysql_result_pack_init(MYSQL_STMT *stmt, MYSQL_RES *meta, AgamMysqlRe
         return 0;
     }
     return 1;
+}
+
+static void mysql_result_pack_null_terminate(AgamMysqlResultPack *rp) {
+    int i;
+    for (i = 0; i < rp->ncols; i++) {
+        if (!rp->is_null[i] && rp->bufs[i] && rp->caps[i] > 0) {
+            unsigned long pos = rp->lens[i];
+            if (pos >= rp->caps[i]) pos = rp->caps[i] - 1;
+            rp->bufs[i][pos] = '\0';
+        }
+    }
 }
 
 static int mysql_stmt_fetch_row_safe(MYSQL_STMT *stmt, AgamMysqlResultPack *rp) {
@@ -463,24 +372,160 @@ static int mysql_stmt_fetch_row_safe(MYSQL_STMT *stmt, AgamMysqlResultPack *rp) 
             }
         }
         if (resized && mysql_stmt_bind_result(stmt, rp->binds) == 0) {
-            unsigned long offset = 0;
             int col;
             for (col = 0; col < rp->ncols; col++) {
-                if (!rp->is_null[col] && rp->err_flags[col]) {
-                    unsigned long cur_cap = rp->caps[col];
-                    offset = (cur_cap > 1) ? (cur_cap - 1) : 0;
-                    if (mysql_stmt_fetch_column(stmt, &rp->binds[col], (unsigned int)col, offset) != 0) {
+                if (!rp->is_null[col] && (rp->err_flags[col] || rp->lens[col] >= rp->caps[col] - 1)) {
+                    if (mysql_stmt_fetch_column(stmt, &rp->binds[col], (unsigned int)col, 0) != 0) {
                         return -1;
                     }
                 }
             }
+            mysql_result_pack_null_terminate(rp);
             return 0;
         }
         return -1;
     }
+    mysql_result_pack_null_terminate(rp);
     return 0;
 }
+
+typedef struct {
+    MYSQL_STMT *stmt;
+    MYSQL_RES *meta;
+    MYSQL_FIELD *fields;
+    AgamMysqlBindPack params;
+    AgamMysqlResultPack results;
+    int has_row;
+} AgamMysqlStmtCursor;
+
+static AgamMysqlStmtCursor **mysql_stmt_cursor_table(void) {
+    static AgamMysqlStmtCursor *slots[AGAM_MAX_CURSORS];
+    return slots;
+}
+
+static void mysql_stmt_cursor_free_slot(int slot) {
+    AgamMysqlStmtCursor **tbl = mysql_stmt_cursor_table();
+    AgamMysqlStmtCursor *sc;
+    if (slot < 0 || slot >= AGAM_MAX_CURSORS) return;
+    sc = tbl[slot];
+    if (!sc) return;
+    mysql_result_pack_free(&sc->results);
+    mysql_bind_pack_free(&sc->params);
+    if (sc->meta) mysql_free_result(sc->meta);
+    if (sc->stmt) mysql_stmt_close(sc->stmt);
+    free(sc);
+    tbl[slot] = NULL;
+}
 #endif
+
+static void tutup_semua_cursor(AgamContext *ctx) {
+    int i;
+    if (!ctx) return;
+    for (i = 0; i < AGAM_MAX_CURSORS; i++) {
+        if (ctx->cursors[i].active) {
+            if (ctx->cursors[i].stmt) {
+                sqlite3_finalize(ctx->cursors[i].stmt);
+                ctx->cursors[i].stmt = NULL;
+            }
+#ifdef AGAM_ENABLE_MYSQL
+            mysql_stmt_cursor_free_slot(i);
+            if (ctx->cursors[i].my_res) {
+                mysql_free_result(ctx->cursors[i].my_res);
+                ctx->cursors[i].my_res = NULL;
+            }
+            ctx->cursors[i].my_row = NULL;
+            ctx->cursors[i].my_lengths = NULL;
+            ctx->cursors[i].my_num_fields = 0;
+#endif
+            ctx->cursors[i].driver = AGAM_DB_NONE;
+            ctx->cursors[i].active = 0;
+            ctx->cursors[i].done = 0;
+            ctx->cursors[i].name[0] = '\0';
+        }
+    }
+}
+
+static int find_cursor_index(AgamContext *ctx, const char *name) {
+    int i;
+    if (!ctx || !name) return -1;
+    for (i = 0; i < AGAM_MAX_CURSORS; i++) {
+        if (ctx->cursors[i].active && strcmp(ctx->cursors[i].name, name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static AgamDbCursor *alloc_cursor_slot_idx(AgamContext *ctx, const char *qname, int line, int *out_idx) {
+    AgamDbCursor *cur;
+    int i;
+    if (out_idx) *out_idx = -1;
+    if (!db_is_open(ctx)) {
+        set_script_error(ctx, line, "database belum terbuka");
+        return NULL;
+    }
+    if (!qname || qname[0] == '\0') {
+        set_script_error(ctx, line, "nama kueri kosong");
+        return NULL;
+    }
+    i = find_cursor_index(ctx, qname);
+    if (i >= 0) {
+        cur = &ctx->cursors[i];
+        if (cur->stmt) sqlite3_finalize(cur->stmt);
+        cur->stmt = NULL;
+#ifdef AGAM_ENABLE_MYSQL
+        mysql_stmt_cursor_free_slot(i);
+        if (cur->my_res) mysql_free_result(cur->my_res);
+        cur->my_res = NULL;
+        cur->my_row = NULL;
+        cur->my_lengths = NULL;
+        cur->my_num_fields = 0;
+#endif
+        cur->driver = ctx->db_driver;
+        cur->done = 0;
+        if (out_idx) *out_idx = i;
+        return cur;
+    }
+    for (i = 0; i < AGAM_MAX_CURSORS; i++) {
+        if (!ctx->cursors[i].active) {
+            cur = &ctx->cursors[i];
+            memset(cur, 0, sizeof(*cur));
+            snprintf(cur->name, sizeof(cur->name), "%s", qname);
+            cur->driver = ctx->db_driver;
+            cur->active = 1;
+            if (out_idx) *out_idx = i;
+            return cur;
+        }
+    }
+    set_script_error(ctx, line, "batas jumlah kueri aktif tercapai");
+    return NULL;
+}
+
+static int bind_sqlite_params(AgamContext *ctx, sqlite3_stmt *stmt, AgamValue **params, int param_count, int line) {
+    int i;
+    for (i = 0; i < param_count; i++) {
+        int idx = i + 1;
+        AgamValue *v = params[i];
+        int rc;
+        if (!v || v->kind == VAL_NIL) {
+            rc = sqlite3_bind_null(stmt, idx);
+        } else if (v->kind == VAL_INT) {
+            rc = sqlite3_bind_int64(stmt, idx, (sqlite3_int64)v->as.i_val);
+        } else if (v->kind == VAL_FLOAT) {
+            rc = sqlite3_bind_double(stmt, idx, v->as.f_val);
+        } else {
+            const char *s = val_to_cstr_arena(&ctx->arena, v);
+            rc = sqlite3_bind_text(stmt, idx, s, -1, SQLITE_TRANSIENT);
+        }
+        if (rc != SQLITE_OK) {
+            char buf[320];
+            snprintf(buf, sizeof(buf), "gagal mengikat parameter SQL #%d: %s", idx, sqlite3_errmsg(ctx->db));
+            set_script_error(ctx, line, buf);
+            return 0;
+        }
+    }
+    return 1;
+}
 
 /* --- BUKA & TUTUP DATABASE --- */
 void mysql_buka_helper(AgamContext *ctx, const char *host, int port, const char *user, const char *pass, const char *dbname, int line) {
@@ -851,7 +896,8 @@ void db_jalan_param_helper(AgamContext *ctx, const char *sql, AgamValue **params
 }
 
 void db_kueri_helper(AgamContext *ctx, const char *qname, const char *sql, int line) {
-    AgamDbCursor *cur = alloc_cursor_slot(ctx, qname, line);
+    int slot = -1;
+    AgamDbCursor *cur = alloc_cursor_slot_idx(ctx, qname, line, &slot);
     if (!cur) return;
 
     if (ctx->db_driver == AGAM_DB_SQLITE) {
@@ -870,6 +916,7 @@ void db_kueri_helper(AgamContext *ctx, const char *qname, const char *sql, int l
 #ifdef AGAM_ENABLE_MYSQL
     if (ctx->db_driver == AGAM_DB_MYSQL) {
         MYSQL_RES *res;
+        (void)slot;
         if (mysql_query(ctx->mysql_conn, sql) != 0) {
             char buf[384];
             snprintf(buf, sizeof(buf), "gagal menjalankan kueri MySQL '%s': %s", qname, mysql_error(ctx->mysql_conn));
@@ -902,12 +949,13 @@ void db_kueri_helper(AgamContext *ctx, const char *qname, const char *sql, int l
 }
 
 void db_kueri_param_helper(AgamContext *ctx, const char *qname, const char *sql, AgamValue **params, int param_count, int line) {
+    int slot = -1;
     if (!db_is_open(ctx)) {
         set_script_error(ctx, line, "database belum terbuka");
         return;
     }
     if (ctx->db_driver == AGAM_DB_SQLITE) {
-        AgamDbCursor *cur = alloc_cursor_slot(ctx, qname, line);
+        AgamDbCursor *cur = alloc_cursor_slot_idx(ctx, qname, line, &slot);
         sqlite3_stmt *stmt = NULL;
         if (!cur) return;
         if (sqlite3_prepare_v2(ctx->db, sql, -1, &stmt, NULL) != SQLITE_OK) {
@@ -928,61 +976,98 @@ void db_kueri_param_helper(AgamContext *ctx, const char *qname, const char *sql,
     }
 #ifdef AGAM_ENABLE_MYSQL
     if (ctx->db_driver == AGAM_DB_MYSQL) {
-        if (param_count == 0) {
-            db_kueri_helper(ctx, qname, sql, line);
+        AgamDbCursor *cur = alloc_cursor_slot_idx(ctx, qname, line, &slot);
+        AgamMysqlStmtCursor *sc;
+        AgamMysqlStmtCursor **tbl = mysql_stmt_cursor_table();
+        if (!cur || slot < 0) return;
+
+        sc = (AgamMysqlStmtCursor *)calloc(1, sizeof(*sc));
+        if (!sc) {
+            cur->active = 0;
+            set_script_error(ctx, line, "memori habis untuk cursor MYSQL_STMT");
             return;
         }
-        {
-            /* Validasi prepare + bind + execute lewat MYSQL_STMT agar parameter terverifikasi aman;
-             * AgamDbCursor pada header belum menyimpan MYSQL_STMT untuk iterasi baris per baris. */
-            MYSQL_STMT *stmt = mysql_stmt_init(ctx->mysql_conn);
-            AgamMysqlBindPack pack;
-            if (!stmt) {
-                set_script_error(ctx, line, "gagal inisialisasi MYSQL_STMT");
-                return;
-            }
-            if (mysql_stmt_prepare(stmt, sql, (unsigned long)strlen(sql)) != 0) {
-                char buf[384];
-                snprintf(buf, sizeof(buf), "MySQL stmt prepare error: %s", mysql_stmt_error(stmt));
-                mysql_stmt_close(stmt);
-                set_script_error(ctx, line, buf);
-                return;
-            }
-            if ((int)mysql_stmt_param_count(stmt) != param_count) {
-                mysql_stmt_close(stmt);
-                set_script_error(ctx, line, "jumlah parameter kueri MySQL tidak sesuai dengan placeholder '?'");
-                return;
-            }
-            if (!mysql_bind_pack_init(ctx, &pack, params, param_count, line)) {
-                mysql_stmt_close(stmt);
-                return;
-            }
-            if (mysql_stmt_bind_param(stmt, pack.binds) != 0) {
-                char buf[384];
-                snprintf(buf, sizeof(buf), "MySQL bind error: %s", mysql_stmt_error(stmt));
-                mysql_bind_pack_free(&pack);
-                mysql_stmt_close(stmt);
-                set_script_error(ctx, line, buf);
-                return;
-            }
-            if (mysql_stmt_execute(stmt) != 0) {
-                char buf[384];
-                snprintf(buf, sizeof(buf), "MySQL execute error: %s", mysql_stmt_error(stmt));
-                mysql_bind_pack_free(&pack);
-                mysql_stmt_close(stmt);
-                set_script_error(ctx, line, buf);
-                return;
-            }
-            mysql_bind_pack_free(&pack);
-            mysql_stmt_close(stmt);
-            set_script_error(ctx, line, "db_kueri_param untuk MySQL belum mendukung iterasi cursor stmt; gunakan db_semua_json");
+        sc->stmt = mysql_stmt_init(ctx->mysql_conn);
+        if (!sc->stmt) {
+            free(sc);
+            cur->active = 0;
+            set_script_error(ctx, line, "gagal inisialisasi MYSQL_STMT");
+            return;
         }
+        if (mysql_stmt_prepare(sc->stmt, sql, (unsigned long)strlen(sql)) != 0) {
+            char buf[384];
+            snprintf(buf, sizeof(buf), "MySQL stmt prepare error: %s", mysql_stmt_error(sc->stmt));
+            mysql_stmt_close(sc->stmt);
+            free(sc);
+            cur->active = 0;
+            set_script_error(ctx, line, buf);
+            return;
+        }
+        if ((int)mysql_stmt_param_count(sc->stmt) != param_count) {
+            mysql_stmt_close(sc->stmt);
+            free(sc);
+            cur->active = 0;
+            set_script_error(ctx, line, "jumlah parameter kueri MySQL tidak sesuai dengan placeholder '?'");
+            return;
+        }
+        if (param_count > 0) {
+            if (!mysql_bind_pack_init(ctx, &sc->params, params, param_count, line)) {
+                mysql_stmt_close(sc->stmt);
+                free(sc);
+                cur->active = 0;
+                return;
+            }
+            if (mysql_stmt_bind_param(sc->stmt, sc->params.binds) != 0) {
+                char buf[384];
+                snprintf(buf, sizeof(buf), "MySQL bind error: %s", mysql_stmt_error(sc->stmt));
+                mysql_bind_pack_free(&sc->params);
+                mysql_stmt_close(sc->stmt);
+                free(sc);
+                cur->active = 0;
+                set_script_error(ctx, line, buf);
+                return;
+            }
+        }
+        if (mysql_stmt_execute(sc->stmt) != 0) {
+            char buf[384];
+            snprintf(buf, sizeof(buf), "MySQL execute error: %s", mysql_stmt_error(sc->stmt));
+            mysql_bind_pack_free(&sc->params);
+            mysql_stmt_close(sc->stmt);
+            free(sc);
+            cur->active = 0;
+            set_script_error(ctx, line, buf);
+            return;
+        }
+        sc->meta = mysql_stmt_result_metadata(sc->stmt);
+        if (!sc->meta) {
+            mysql_bind_pack_free(&sc->params);
+            mysql_stmt_close(sc->stmt);
+            free(sc);
+            cur->done = 1;
+            cur->active = 0;
+            return;
+        }
+        sc->fields = mysql_fetch_fields(sc->meta);
+        if (!mysql_result_pack_init(sc->stmt, sc->meta, &sc->results, 4096) || mysql_stmt_store_result(sc->stmt) != 0) {
+            mysql_result_pack_free(&sc->results);
+            mysql_bind_pack_free(&sc->params);
+            mysql_free_result(sc->meta);
+            mysql_stmt_close(sc->stmt);
+            free(sc);
+            cur->active = 0;
+            set_script_error(ctx, line, "gagal menyiapkan buffer hasil MYSQL_STMT");
+            return;
+        }
+        tbl[slot] = sc;
+        cur->my_num_fields = (int)mysql_num_fields(sc->meta);
+        cur->done = 0;
     }
 #endif
 }
 
 int db_baris_helper(AgamContext *ctx, const char *qname) {
-    AgamDbCursor *cur = find_cursor(ctx, qname);
+    int slot = find_cursor_index(ctx, qname);
+    AgamDbCursor *cur = (slot >= 0) ? &ctx->cursors[slot] : NULL;
     if (!cur || cur->done) return 0;
 
     if (cur->driver == AGAM_DB_SQLITE) {
@@ -998,6 +1083,19 @@ int db_baris_helper(AgamContext *ctx, const char *qname) {
     }
 #ifdef AGAM_ENABLE_MYSQL
     if (cur->driver == AGAM_DB_MYSQL) {
+        AgamMysqlStmtCursor **tbl = mysql_stmt_cursor_table();
+        if (tbl[slot]) {
+            int fr = mysql_stmt_fetch_row_safe(tbl[slot]->stmt, &tbl[slot]->results);
+            if (fr == 0) {
+                tbl[slot]->has_row = 1;
+                return 1;
+            }
+            tbl[slot]->has_row = 0;
+            cur->done = 1;
+            mysql_stmt_cursor_free_slot(slot);
+            cur->active = 0;
+            return 0;
+        }
         if (!cur->my_res) {
             cur->done = 1;
             cur->active = 0;
@@ -1250,7 +1348,8 @@ char *db_semua_json_arena(AgamContext *ctx, const char *sql, AgamValue **params,
 }
 
 AgamValue *db_ambil_value_helper(AgamContext *ctx, const char *qname, const char *col_spec, int line) {
-    AgamDbCursor *cur = find_cursor(ctx, qname);
+    int slot = find_cursor_index(ctx, qname);
+    AgamDbCursor *cur = (slot >= 0) ? &ctx->cursors[slot] : NULL;
     if (!cur || cur->done) {
         set_script_error(ctx, line, "kueri tidak aktif atau baris sudah habis");
         return val_new_nil(&ctx->arena);
@@ -1285,8 +1384,43 @@ AgamValue *db_ambil_value_helper(AgamContext *ctx, const char *qname, const char
 
 #ifdef AGAM_ENABLE_MYSQL
     if (cur->driver == AGAM_DB_MYSQL) {
+        AgamMysqlStmtCursor **tbl = mysql_stmt_cursor_table();
         int ncols, col_idx = -1, i;
         MYSQL_FIELD *fields;
+
+        if (tbl[slot]) {
+            AgamMysqlStmtCursor *sc = tbl[slot];
+            if (!sc->has_row) {
+                set_script_error(ctx, line, "kueri MySQL stmt tidak aktif atau baris belum diambil");
+                return val_new_nil(&ctx->arena);
+            }
+            ncols = sc->results.ncols;
+            fields = sc->fields;
+            {
+                int all_digits = (col_spec && col_spec[0] != '\0');
+                for (i = 0; col_spec && col_spec[i] && all_digits; i++) {
+                    if (!isdigit((unsigned char)col_spec[i])) all_digits = 0;
+                }
+                if (all_digits) col_idx = atoi(col_spec);
+                else if (fields) {
+                    for (i = 0; i < ncols; i++) {
+                        if (fields[i].name && agam_stricmp(fields[i].name, col_spec) == 0) { col_idx = i; break; }
+                    }
+                }
+            }
+            if (col_idx < 0 || col_idx >= ncols) {
+                set_script_error(ctx, line, "kolom pada db_ambil tidak ditemukan");
+                return val_new_nil(&ctx->arena);
+            }
+            if (sc->results.is_null[col_idx]) return val_new_nil(&ctx->arena);
+            if (fields) {
+                int num_kind = mysql_field_is_numeric(fields[col_idx].type);
+                if (num_kind == 1) return val_new_int(&ctx->arena, strtoll(sc->results.bufs[col_idx], NULL, 10));
+                if (num_kind == 2) return val_new_float(&ctx->arena, atof(sc->results.bufs[col_idx]));
+            }
+            return val_new_str(&ctx->arena, sc->results.bufs[col_idx]);
+        }
+
         if (!cur->my_res || !cur->my_row) { set_script_error(ctx, line, "kueri MySQL tidak aktif atau baris belum diambil"); return val_new_nil(&ctx->arena); }
         ncols = cur->my_num_fields;
         fields = mysql_fetch_fields(cur->my_res);
