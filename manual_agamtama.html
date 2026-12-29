@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Manual Referensi Lengkap Agamtama Engine 3.6+ (CLI, Transpiler --ke-ino ESP32 &amp; Uno, Async Task, WebSocket, RAG, Retensi File &amp; SMTP)</title>
+<title>Manual Referensi Lengkap Agamtama Engine 3.6+ (CLI, MCP, Transpiler --ke-ino ESP32 &amp; Uno, Async Task, WebSocket, RAG, Retensi File &amp; SMTP)</title>
 <style>
   :root {
     --bg: #f8fafc;
@@ -195,6 +195,7 @@
   </div>
   <h3>Dasar Bahasa</h3>
   <a href="#cli-ino">0. CLI &amp; Transpiler --ke-ino</a>
+  <a href="#mcp">0b. MCP (Asisten AI)</a>
   <a href="#tag-template">1. Tag Template &amp; Komentar</a>
   <a href="#variabel">2. Variabel, Tipe &amp; Validasi</a>
   <a href="#operator">3. Operator &amp; Logika</a>
@@ -216,25 +217,26 @@
   <a href="#builtin">14. Semua Fungsi Built-in</a>
   <a href="#keuangan-waktu">14b. Fixed-Point &amp; Waktu WIB</a>
   <a href="#util-smtp">14c. Retensi File Tanggal &amp; SMTP</a>
-  <a href="#ini">15. Konfigurasi agam.ini, Build &amp; SSL</a>
+  <a href="#ini">15. Konfigurasi agam.ini, Build &amp; Modul C</a>
   <a href="/">← Kembali ke Welcome</a>
 </nav>
 
 <main>
   <header class="top">
-    <h1>Manual Referensi Agamtama Engine 3.6+ (CLI, Transpiler --ke-ino ESP32 &amp; Arduino Uno, WebSocket, RAG, Retensi File &amp; SMTP)</h1>
-    <p>Dokumentasi lengkap CLI (<code>run</code>, <code>--check</code>, <code>--json</code>, <code>--ke-ino</code>), transpiler AST <code>agam_iot_transpile.c</code> untuk <strong>ESP32</strong> &amp; <strong>Arduino Uno</strong>, endpoint <code>sensor_api.agam</code> + <code>sse_sensor.agam</code>, seluruh perintah (<em>statement</em>), fungsi <em>built-in</em>, Bytecode VM, <strong>WebSocket RFC 6455</strong> (<code>agam_ws.c</code>), <strong>Async Task non-blocking</strong> (<code>agam_async_task.c</code>), fixed-point 64-bit, zona waktu <code>Asia/Jakarta</code> (WIB), SQLite3 WAL &amp; MySQL/MariaDB, Session/CSRF, HTTPS/TLS, <strong>RAG File/DB</strong> &amp; <strong>Dual-LLM</strong> (<code>agam_ai_analitik.c</code>), <strong>Retensi File Tanggal</strong>, dan <strong>SMTP Email</strong> (<code>agam_smtp.c</code>).</p>
+    <h1>Manual Referensi Agamtama Engine 3.6+ (CLI, MCP, Transpiler --ke-ino ESP32 &amp; Arduino Uno, WebSocket, RAG, Retensi File &amp; SMTP)</h1>
+    <p>Dokumentasi lengkap CLI (<code>run</code>, <code>--check</code>, <code>--ke-ino</code>, <code>mcp</code>), transpiler AST <code>agam_iot_transpile.c</code> untuk <strong>ESP32</strong> &amp; <strong>Arduino Uno</strong>, endpoint <code>sensor_api.agam</code> + <code>sse_sensor.agam</code>, seluruh 30 file sumber modular C (termasuk <code>agam_data.c</code>, <code>agam_exec.c</code>, dan <code>agam_mcp.c</code>), perintah (<em>statement</em>), fungsi <em>built-in</em>, Bytecode VM, <strong>WebSocket RFC 6455</strong> (<code>agam_ws.c</code>), <strong>Async Task non-blocking</strong> (<code>agam_async_task.c</code>), fixed-point 64-bit, zona waktu <code>Asia/Jakarta</code> (WIB), SQLite3 WAL &amp; MySQL/MariaDB, Session/CSRF, HTTPS/TLS, <strong>RAG File/DB</strong> &amp; <strong>Dual-LLM</strong> (<code>agam_ai_analitik.c</code>), <strong>Retensi File Tanggal</strong>, dan <strong>SMTP Email</strong> (<code>agam_smtp.c</code>).</p>
     <a class="back-link" href="/">← Kembali ke Halaman Utama (index.html)</a>
   </header>
 
   <section id="cli-ino">
     <h2>0. CLI &amp; Transpiler AST IoT (<code>--ke-ino</code>) <span class="badge-new">Baru</span></h2>
-    <p>Modul <code>agam_iot_transpile.c</code> mengonversi skrip <code>.agam</code> dengan fungsi <code>setup()</code> dan <code>loop()</code> menjadi sketsa <code>.ino</code> melalui AST/analisis <em>scope</em> (auto-lift variabel lintas-blok, pemetaan <em>builtin</em> IoT, dan *hook* <code>kirim_sensor</code> / <code>post_sensor</code>).</p>
+    <p>Modul <code>agam_iot_transpile.c</code> mengonversi skrip <code>.agam</code> dengan fungsi <code>setup()</code> dan <code>loop()</code> menjadi sketsa <code>.ino</code> melalui AST/analisis <em>scope</em> (auto-lift variabel lintas-blok, pemetaan <em>builtin</em> IoT, dan <em>hook</em> <code>kirim_sensor</code> / <code>post_sensor</code>).</p>
 <pre>agamtama.exe run tes_cli.agam
 agamtama.exe --check tes_sensor.agam
-agamtama.exe --json tes_sensor.agam
+agamtama.exe run tes_cli.agam --json
 agamtama.exe --ke-ino tes_sensor.agam --target esp32 -o hasil.ino
 agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
+    <div class="note"><strong>Perhatian:</strong> <code>--check</code> ikut <em>menjalankan</em> skrip, sehingga database atau jaringan bisa berubah. <code>--json</code> hanya berlaku sebagai opsi <code>run</code>.</div>
     <table>
       <thead>
         <tr>
@@ -264,6 +266,29 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
     <div class="note">
       <strong>Konteks <code>if</code> vs <code>else</code>:</strong> Jika argumen ke-4 pada <code>kirim_sensor</code> / <code>post_sensor</code> tidak diisi, transpiler otomatis memakai <code>"ALARM"</code> di cabang <code>if</code> dan <code>"NORMAL"</code> di cabang <code>else</code>.
     </div>
+  </section>
+
+  <section id="mcp">
+    <h2>0b. MCP: Menghubungkan Asisten AI (<code>agam_mcp.c</code>) <span class="badge-new">Baru</span></h2>
+    <p><code>agamtama mcp [folder_proyek]</code> menjalankan server MCP lewat stdio (folder bawaan: <code>proyek_agam</code>). Aplikasi AI yang mendukung MCP memanggilnya sendiri.</p>
+<pre>{
+  "mcpServers": {
+    "agamtama": {
+      "command": "/home/nama/agamtama/agamtama",
+      "args": ["mcp", "/home/nama/agamtama/proyek"]
+    }
+  }
+}</pre>
+    <table>
+      <thead><tr><th>Tool</th><th>Fungsi</th></tr></thead>
+      <tbody>
+        <tr><td><code>daftar_file</code>, <code>baca_file</code></td><td>Melihat isi proyek</td></tr>
+        <tr><td><code>tulis_file</code></td><td>Membuat atau menimpa file</td></tr>
+        <tr><td><code>transpile_ino</code></td><td>Mengubah <code>.agam</code> menjadi sketsa ESP32/Arduino</td></tr>
+        <tr><td><code>jalankan_skrip</code></td><td>Menjalankan skrip (matikan dengan env <code>AGAM_IZIN_JALAN=0</code>)</td></tr>
+      </tbody>
+    </table>
+    <div class="note">Simpan panduan sintaks sebagai <code>panduan.md</code> di folder proyek. Gunakan data percobaan, karena skrip bisa mengubah database dan mengakses jaringan.</div>
   </section>
 
   <section id="tag-template">
@@ -431,7 +456,7 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
 
   <section id="sse">
     <h2>11. Real-Time Server-Sent Events (SSE), HTTPS &amp; File Log Watcher</h2>
-    <p>Gunakan <code>siarkan</code>, <code>siarkan_event</code>, <code>/events?channel=...</code>, serta <code>sensor_api.agam</code> (<code>POST /api/sensor</code> -> SQLite WAL <code>log_sensor</code> &amp; <code>sse_antrean</code>) + <code>sse_sensor.agam</code> (<code>GET /sse/sensor</code> -> <code>EventSource</code> + <code>: ping\n\n</code>).</p>
+    <p>Gunakan <code>siarkan</code>, <code>siarkan_event</code>, <code>/events?channel=...</code>, serta <code>sensor_api.agam</code> (<code>POST /api/sensor</code> -&gt; SQLite WAL <code>log_sensor</code> &amp; <code>sse_antrean</code>) + <code>sse_sensor.agam</code> (<code>GET /sse/sensor</code> -&gt; <code>EventSource</code> + <code>: ping\n\n</code>).</p>
   </section>
 
   <section id="async-task">
@@ -470,15 +495,17 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
   </section>
 
   <section id="ini">
-    <h2>15. Konfigurasi Server (<code>agam.ini</code>), Build &amp; Hot-Reload</h2>
+    <h2>15. Konfigurasi Server (<code>agam.ini</code>), Build &amp; Daftar 30 File Sumber</h2>
+    <p>Perintah kompilasi Windows (TDM-GCC) dengan seluruh modul C terbaru dari <code>agamtama_source_code.zip</code> (termasuk <code>agam_data.c</code>, <code>agam_exec.c</code>, dan <code>agam_mcp.c</code>):</p>
 <pre>gcc -O2 -Wall -D_WIN32_WINNT=0x0601 -DAGAM_ENABLE_SSL -DAGAM_ENABLE_MYSQL ^
   -Iopenssl-4.1.0/include ^
   -I"C:\TDM-GCC-64_v2\proyek 01\proyek\agamtama 4.1\linux_port\curl-main\include" ^
   -I"C:\TDM-GCC-64_v2\proyek 01\proyek\mysql-connector-c\include" ^
-  main.c agam_core.c agam_crypto_sess.c agam_db.c agam_http_net.c agam_ai_analitik.c ^
-  agam_compiler.c agam_vm.c agam_async_task.c agam_smtp.c agam_ws.c agam_iot_transpile.c sqlite3.o zlib_stub.c "curl-main\lib\libcurl.dll.a" ^
+  main.c agam_core.c agam_crypto_sess.c agam_data.c agam_db.c agam_exec.c agam_http_net.c agam_ai_analitik.c ^
+  agam_compiler.c agam_vm.c agam_async_task.c agam_smtp.c agam_ws.c agam_iot_transpile.c agam_mcp.c sqlite3.o zlib_stub.c "curl-main\lib\libcurl.dll.a" ^
   -Lopenssl-4.1.0/lib -L"C:\TDM-GCC-64_v2\proyek 01\proyek\mysql-connector-c\lib" ^
   -lssl -lcrypto -lmysql -lcrypt32 -lws2_32 -lwinhttp -lbcrypt -o agamtama.exe</pre>
+    <p>Struktur arsip <code>agamtama_source_code.zip</code> (30 file, 592.360 byte): <code>agam.ini</code>, <code>main.c</code>, <code>agam_core.{c,h}</code>, <code>agam_compiler.{c,h}</code>, <code>agam_vm.{c,h}</code>, <code>agam_data.{c,h}</code>, <code>agam_exec.{c,h}</code>, <code>agam_db.{c,h}</code>, <code>agam_crypto_sess.{c,h}</code>, <code>agam_http_net.{c,h}</code>, <code>agam_ws.{c,h}</code>, <code>agam_smtp.{c,h}</code>, <code>agam_async_task.{c,h}</code>, <code>agam_iot_transpile.{c,h}</code>, <code>agam_ai_analitik.{c,h}</code>, dan <code>agam_mcp.{c,h}</code>.</p>
   </section>
 </main>
 
