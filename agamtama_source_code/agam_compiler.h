@@ -206,6 +206,7 @@ typedef struct {
     char filename[256];
     uint64_t file_size;
     uint64_t last_write;
+    int ketat;          /* tingkat sintaks_ketat saat dikompilasi */
     AgamChunk *chunk;
 } AgamScriptCacheEntry;
 

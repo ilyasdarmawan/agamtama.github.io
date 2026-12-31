@@ -115,13 +115,8 @@ static int ip_tujuan_privat(const struct sockaddr *sa) {
     return 1;
 }
 
-typedef struct {
-    int allow_private;
-} AgamCurlSockCtx;
-
 static curl_socket_t agam_opensocket_cb(void *clientp, curlsocktype purpose, struct curl_sockaddr *address) {
-    AgamCurlSockCtx *sctx = (AgamCurlSockCtx *)clientp;
-    int allow = sctx ? sctx->allow_private : 0;
+    int allow = clientp ? *(int *)clientp : 0;
     (void)purpose;
     if (!allow && ip_tujuan_privat(&address->addr)) return CURL_SOCKET_BAD;
     return socket(address->family, address->socktype, address->protocol);
@@ -138,9 +133,7 @@ typedef struct {
 
 static size_t agam_curl_write_cb(char *ptr, size_t size, size_t nmemb, void *userdata) {
     AgamCurlBuf *b = (AgamCurlBuf *)userdata;
-    size_t n;
-    if (nmemb != 0 && size > ((size_t)-1) / nmemb) return 0;
-    n = size * nmemb;
+    size_t n = size * nmemb;
     size_t copy = n;
 
     if (b->total >= b->max) {
@@ -204,10 +197,8 @@ static char *agam_curl_request(AgamArena *ar, const char *method, const char *ur
         agam_get_config_snapshot(&scfg);
         allow_priv = scfg.url_allow_private;
     }
-    AgamCurlSockCtx sctx;
-    sctx.allow_private = allow_priv;
     curl_easy_setopt(curl, CURLOPT_OPENSOCKETFUNCTION, agam_opensocket_cb);
-    curl_easy_setopt(curl, CURLOPT_OPENSOCKETDATA, &sctx);
+    curl_easy_setopt(curl, CURLOPT_OPENSOCKETDATA, &allow_priv);
 
     memset(&cb, 0, sizeof(cb));
     cb.cap = 4096;
@@ -224,7 +215,7 @@ static char *agam_curl_request(AgamArena *ar, const char *method, const char *ur
     curl_easy_setopt(curl, CURLOPT_USERAGENT, "AgamtamaClient/3.6");
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, allow_priv ? 1L : 0L);
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, allow_priv ? 5L : 0L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
 #if LIBCURL_VERSION_NUM >= 0x075500
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(curl, CURLOPT_REDIR_PROTOCOLS_STR, "http,https");
@@ -252,7 +243,7 @@ static char *agam_curl_request(AgamArena *ar, const char *method, const char *ur
             curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method);
         }
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body ? body : "");
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE_LARGE, (curl_off_t)body_len);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long)body_len);
 
         if (body_len > 0) {
             hdrs = curl_slist_append(hdrs, "Content-Type: application/json; charset=utf-8");

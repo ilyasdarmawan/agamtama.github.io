@@ -177,9 +177,9 @@ static int smtp_sock_connect(const char *host, int port, int timeout_ms, AgamSmt
     return 1;
 }
 
-static int smtp_upgrade_tls(AgamSmtpConn *c, const char *host, char *err, size_t err_sz) {
+static int smtp_upgrade_tls(AgamSmtpConn *c, const char *host, int verify_peer, char *err, size_t err_sz) {
 #ifndef AGAM_ENABLE_SSL
-    (void)c; (void)host;
+    (void)c; (void)host; (void)verify_peer;
     snprintf(err, err_sz, "dukungan TLS/SSL SMTP belum dikompilasi (-DAGAM_ENABLE_SSL)");
     return 0;
 #else
@@ -194,11 +194,15 @@ static int smtp_upgrade_tls(AgamSmtpConn *c, const char *host, char *err, size_t
     }
 
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
-    SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
-    if (SSL_CTX_set_default_verify_paths(ctx) != 1) {
-        SSL_CTX_free(ctx);
-        snprintf(err, err_sz, "gagal memuat CA bundle default OpenSSL untuk SMTP");
-        return 0;
+    if (verify_peer) {
+        SSL_CTX_set_verify(ctx, SSL_VERIFY_PEER, NULL);
+        if (SSL_CTX_set_default_verify_paths(ctx) != 1) {
+            SSL_CTX_free(ctx);
+            snprintf(err, err_sz, "gagal memuat CA bundle default OpenSSL untuk SMTP");
+            return 0;
+        }
+    } else {
+        SSL_CTX_set_verify(ctx, SSL_VERIFY_NONE, NULL);
     }
 
     ssl = SSL_new(ctx);
@@ -210,7 +214,7 @@ static int smtp_upgrade_tls(AgamSmtpConn *c, const char *host, char *err, size_t
 
     SSL_set_fd(ssl, (int)c->sock);
     SSL_set_tlsext_host_name(ssl, host);
-    {
+    if (verify_peer) {
         X509_VERIFY_PARAM *param = SSL_get0_param(ssl);
         X509_VERIFY_PARAM_set_hostflags(param, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
         X509_VERIFY_PARAM_set1_host(param, host, strlen(host));
@@ -468,6 +472,7 @@ AgamValue *agam_kirim_email_smtp_arena(
     char reply[512] = "";
     char err[512] = "";
     char ehlo[320];
+    int verify_peer = 1;
     int ok = 0;
 
     if (!ar) {
@@ -488,7 +493,7 @@ AgamValue *agam_kirim_email_smtp_arena(
 
     /* tls_mode: 0 = plaintext, 1 = STARTTLS, 2 = SMTPS langsung */
     if (tls_mode == 2) {
-        if (!smtp_upgrade_tls(&conn, host, err, sizeof(err))) {
+        if (!smtp_upgrade_tls(&conn, host, verify_peer, err, sizeof(err))) {
             smtp_conn_close(&conn);
             return val_new_str(ar, err);
         }
@@ -512,7 +517,7 @@ AgamValue *agam_kirim_email_smtp_arena(
             smtp_conn_close(&conn);
             return val_new_str(ar, err);
         }
-        if (!smtp_upgrade_tls(&conn, host, err, sizeof(err))) {
+        if (!smtp_upgrade_tls(&conn, host, verify_peer, err, sizeof(err))) {
             smtp_conn_close(&conn);
             return val_new_str(ar, err);
         }

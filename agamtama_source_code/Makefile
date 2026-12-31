@@ -25,8 +25,7 @@ SRCS = main.c \
        agam_async_task.c \
        agam_iot_transpile.c \
        agam_mcp.c \
-       agam_exec.c \
-       agam_data.c
+       agam_exec.c
 
 ifeq ($(USE_ZLIB_STUB),1)
 	SRCS += zlib_stub.c
@@ -50,8 +49,7 @@ LITE_SRCS = main.c \
             agam_async_task.c \
             agam_iot_transpile.c \
        agam_mcp.c \
-       agam_exec.c \
-       agam_data.c
+       agam_exec.c
 LITE_OBJS   = $(LITE_SRCS:.c=.lite.o)
 LITE_TARGET = agamtama-lite
 
@@ -69,7 +67,7 @@ lite: CFLAGS += -DAGAM_IOT_LITE_BUILD
 lite: $(LITE_TARGET)
 
 $(LITE_TARGET): $(LITE_OBJS)
-	$(CC) -pthread $(LITE_OBJS) -o $@ -lsqlite3 -ldl -lm
+	$(CC) -pthread $(LITE_OBJS) -o $@ -lsqlite3 -lssl -lcrypto -lcurl -lz -ldl -lm
 
 %.lite.o: %.c $(wildcard *.h)
 	$(CC) -O2 -Wall -Wextra -Wno-format-truncation -pthread -D_GNU_SOURCE -DAGAM_IOT_LITE_BUILD -c $< -o $@
@@ -82,3 +80,5 @@ check-libs:
 
 clean:
 	rm -f $(OBJS) $(LITE_OBJS) $(TARGET) $(LITE_TARGET)
+test: agamtama
+	sh tests/jalankan.sh

@@ -13,6 +13,7 @@
 #include "agam_iot_transpile.h"
 #include <signal.h>
 #include "agam_ws.h"
+#include "agam_db.h"
 
 #ifdef _WIN32
   #include <ws2tcpip.h>
@@ -37,7 +38,7 @@
   #define AGAM_PUBLIC_DIR "public"
 #endif
 
-volatile sig_atomic_t g_server_running = 1;
+static volatile sig_atomic_t g_server_running = 1;
 static volatile AgamSocket g_server_sock_stop = AGAM_INVALID_SOCKET;
 static volatile long g_sse_loop_active = 0;
 
@@ -45,7 +46,6 @@ static void agam_request_stop(void) {
     AgamSocket s;
     g_server_running = 0;
     s = g_server_sock_stop;
-    g_server_sock_stop = AGAM_INVALID_SOCKET;
     if (s != AGAM_INVALID_SOCKET) {
 #ifdef _WIN32
         shutdown(s, SD_BOTH);
@@ -340,7 +340,6 @@ typedef struct {
     int want_write;
     AgamTickMs last_ping_ms;
     char ip[46];
-    int ip_counted;
 } SseClient;
 
 static SseClient g_sse_clients[AGAM_MAX_SSE_CLIENTS];
@@ -439,29 +438,6 @@ static int resolve_file_di_public(const char *rel, char *resolved_out, size_t ca
     return 1;
 }
 
-#ifdef AGAM_GZIP
-#include <zlib.h>
-/* Kompres ke format gzip. NULL = gagal atau tidak lebih kecil, kirim apa adanya. */
-static char *agam_gzip_buat(const char *src, int len, int *out_len) {
-    z_stream z;
-    char *out;
-    uLong cap;
-    int rc;
-    memset(&z, 0, sizeof(z));
-    if (deflateInit2(&z, 5, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) return NULL;
-    cap = deflateBound(&z, (uLong)len) + 32;
-    out = (char *)malloc(cap);
-    if (!out) { deflateEnd(&z); return NULL; }
-    z.next_in = (Bytef *)src;  z.avail_in = (uInt)len;
-    z.next_out = (Bytef *)out; z.avail_out = (uInt)cap;
-    rc = deflate(&z, Z_FINISH);
-    *out_len = (int)z.total_out;
-    deflateEnd(&z);
-    if (rc != Z_STREAM_END || *out_len >= len) { free(out); return NULL; }
-    return out;
-}
-#endif
-
 static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
     char resolved[AGAM_MAX_PATH];
     const char *mime = NULL;
@@ -479,23 +455,6 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
     snprintf(etag, sizeof(etag), "\"%llx-%llx\"", (unsigned long long)fsize, (unsigned long long)fmtime);
     ambil_header_val(ctx->req_buf, "If-None-Match", inm, sizeof(inm));
     ambil_header_val(ctx->req_buf, "Range", range, sizeof(range));
-
-    int pakai_gz = 0, gz_len = 0;
-    char *gz = NULL;
-    const char *enc_hdr = "";
-#ifdef AGAM_GZIP
-    {
-        char ae[256] = "";
-        ambil_header_val(ctx->req_buf, "Accept-Encoding", ae, sizeof(ae));
-        /* teks 1 KB s.d. 4 MB; permintaan sebagian (Range) tidak dikompres */
-        if (!range[0] && fsize >= 1024 && fsize <= 4 * 1024 * 1024 &&
-            strstr(ae, "gzip") && !strstr(ae, "gzip;q=0,") &&
-            (strstr(mime, "text/") || strstr(mime, "javascript") || strstr(mime, "json") || strstr(mime, "xml"))) {
-            pakai_gz = 1;
-            snprintf(etag, sizeof(etag), "\"%llx-%llx-gz\"", (unsigned long long)fsize, (unsigned long long)fmtime);
-        }
-    }
-#endif
 
     if (inm[0] && strstr(inm, etag)) {
         status = 304;
@@ -531,26 +490,6 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
 
     bangun_csp(csp_hdr, sizeof(csp_hdr));
     bangun_header_cors(ctx, cors_hdr, sizeof(cors_hdr));
-#ifdef AGAM_GZIP
-    if (pakai_gz && status == 200) {
-        char *isi = (char *)malloc((size_t)fsize);
-        f = isi ? fopen(resolved, "rb") : NULL;
-        if (f) {
-            if (fread(isi, 1, (size_t)fsize, f) == (size_t)fsize)
-                gz = agam_gzip_buat(isi, (int)fsize, &gz_len);
-            fclose(f);
-        }
-        free(isi);
-        if (gz) {
-            len = gz_len;
-            enc_hdr = "Content-Encoding: gzip\r\n";
-        }
-    }
-#endif
-    char vary_hdr[64] = "";
-    if (pakai_gz && status == 200 && gz) {
-        snprintf(vary_hdr, sizeof(vary_hdr), "Vary: Accept-Encoding\r\n");
-    }
     snprintf(hdr, sizeof(hdr),
         "HTTP/1.1 %d %s\r\n"
         "Content-Type: %s\r\n"
@@ -561,17 +500,14 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
         "X-Frame-Options: SAMEORIGIN\r\n"
         "Referrer-Policy: strict-origin-when-cross-origin\r\n"
         "Permissions-Policy: geolocation=(), microphone=(), camera=()\r\n"
-        "%s%s%s%s%s%s"
+        "%s%s%s%s"
         "Content-Length: %lld\r\n"
         "Connection: close\r\n\r\n",
         status, teks_status_http(status), mime, etag, cache_ctl,
-        csp_hdr, hsts, cors_hdr, extra, enc_hdr, vary_hdr, (long long)len);
+        csp_hdr, hsts, cors_hdr, extra, (long long)len);
     conn_send(c, hdr, (int)strlen(hdr));
 
-    if (gz) {
-        if (!ctx->is_head_request) conn_send(c, gz, gz_len);
-        free(gz);
-    } else if (len > 0 && !ctx->is_head_request) {
+    if (len > 0 && !ctx->is_head_request) {
         char buf[131072];
         long long remaining = len;
         AgamTickMs t0 = agam_tick_ms();
@@ -740,10 +676,6 @@ static void sse_tutup_slot_terkunci(int idx) {
         free(g_sse_clients[idx].send_buf);
         g_sse_clients[idx].send_buf = NULL;
         g_sse_clients[idx].send_cap = 0;
-        if (g_sse_clients[idx].ip_counted) {
-            ip_release(g_sse_clients[idx].ip);
-            g_sse_clients[idx].ip_counted = 0;
-        }
     }
 }
 
@@ -843,8 +775,6 @@ static void sse_tambah_klien(AgamConn *c, const char *channel, const AgamContext
             g_sse_clients[slot].want_write = 0;
             g_sse_clients[slot].last_ping_ms = agam_tick_ms();
             snprintf(g_sse_clients[slot].ip, sizeof(g_sse_clients[slot].ip), "%s", c->ip);
-            g_sse_clients[slot].ip_counted = c->ip_counted;
-            c->ip_counted = 0;
         }
     } else {
         conn_tutup(c);
@@ -905,14 +835,6 @@ static void sse_siarkan_internal(const char *channel, const char *event_name, co
                 cap = ncap;
             }
             frame[out_len++] = c;
-        }
-    }
-    if (out_len + 3 >= cap) {
-        size_t ncap = cap + 16;
-        char *grown = (char *)realloc(frame, ncap);
-        if (grown) {
-            frame = grown;
-            cap = ncap;
         }
     }
     if (out_len + 3 < cap) {
@@ -1169,9 +1091,8 @@ static AgamThreadRet AGAM_THREAD_CALL sse_multiplex_loop_thread(AgamThreadArg lp
     return AGAM_THREAD_RET(0);
 }
 
-
 static void kirim_respons_http(AgamConn *c, const AgamContext *ctx) {
-    char header[8192];
+    char header[4096];
     char cors_hdr[512];
     char csp_hdr[640];
     const char *ctype = ctx->custom_content_type[0] != '\0'
@@ -1195,35 +1116,14 @@ static void kirim_respons_http(AgamConn *c, const AgamContext *ctx) {
         return;
     }
 
-    const char *enc_hdr = "";
-    char *gz = NULL;
-#ifdef AGAM_GZIP
-    {
-        char ae[256] = "";
-        int gz_len = 0;
-        ambil_header_val(ctx->req_buf ? ctx->req_buf : "", "Accept-Encoding", ae, sizeof(ae));
-        if (status == 200 && body_len >= 1024 && strstr(ae, "gzip") && !strstr(ae, "gzip;q=0,") &&
-            (strstr(ctype, "text/") || strstr(ctype, "json") || strstr(ctype, "javascript") || strstr(ctype, "xml")) &&
-            !strstr(ctx->custom_headers, "Content-Encoding")) {
-            gz = agam_gzip_buat(body_ptr, body_len, &gz_len);
-            if (gz) {
-                body_ptr = gz;
-                body_len = gz_len;
-                enc_hdr = "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n";
-            }
-        }
-    }
-#endif
-
     snprintf(header, sizeof(header),
         "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: SAMEORIGIN\r\n"
         "Referrer-Policy: strict-origin-when-cross-origin\r\nPermissions-Policy: geolocation=(), microphone=(), camera=()\r\n"
-        "%s%s%s%s%s%sContent-Length: %d\r\nConnection: close\r\n\r\n",
-        status, teks_status_http(status), ctype, csp_hdr, hsts_hdr, cors_hdr, ctx->set_cookie_header, ctx->custom_headers, enc_hdr, body_len);
+        "%s%s%s%s%sContent-Length: %d\r\nConnection: close\r\n\r\n",
+        status, teks_status_http(status), ctype, csp_hdr, hsts_hdr, cors_hdr, ctx->set_cookie_header, ctx->custom_headers, body_len);
 
     conn_send(c, header, (int)strlen(header));
     if (body_len > 0 && !ctx->is_head_request) conn_send(c, body_ptr, body_len);
-    free(gz);
 }
 
 static int ambil_content_length(const char *headers, int max_allowed) {
@@ -1327,16 +1227,14 @@ static int baca_request_lengkap(AgamConn *c, AgamContext *ctx) {
     {
         char real_ip[64] = "";
         snprintf(ctx->client_ip, sizeof(ctx->client_ip), "%s", c->ip);
-        if (ip_adalah_loopback(c->ip)) {
-            ambil_header_val(ctx->req_buf, "X-Real-IP", real_ip, sizeof(real_ip));
-            if (real_ip[0] == '\0') {
-                char xff[256] = "";
-                const char *last;
-                ambil_header_val(ctx->req_buf, "X-Forwarded-For", xff, sizeof(xff));
-                last = strrchr(xff, ',');
-                snprintf(real_ip, sizeof(real_ip), "%s", last ? last + 1 : xff);
-                trim_inplace(real_ip);
-            }
+        if (cfg.trust_proxy && ip_adalah_loopback(c->ip)) {
+            /* hanya entri terakhir X-Forwarded-For, yaitu yang ditambahkan proxy */
+            char xff[256] = "";
+            const char *last;
+            ambil_header_val(ctx->req_buf, "X-Forwarded-For", xff, sizeof(xff));
+            last = strrchr(xff, ',');
+            snprintf(real_ip, sizeof(real_ip), "%s", last ? last + 1 : xff);
+            trim_inplace(real_ip);
             if (ip_valid_format(real_ip)) {
                 snprintf(ctx->client_ip, sizeof(ctx->client_ip), "%s", real_ip);
             }
@@ -1415,6 +1313,16 @@ static void ws_default_on_msg(void *ctx_ptr, int opcode, const uint8_t *payload,
     }
 }
 
+/* Skrip cron tidak boleh dipanggil lewat web. Bandingkan path asli, bukan teks URL. */
+static int skrip_privat(const char *rel) {
+    char a[AGAM_MAX_PATH], b[AGAM_MAX_PATH];
+    AgamIniConfig cfg;
+    agam_get_config_snapshot(&cfg);
+    if (!path_aman_di_dalam_root(rel, NULL, a, sizeof(a))) return 0;
+    if (!path_aman_di_dalam_root(cfg.cron_script, NULL, b, sizeof(b))) return 0;
+    return agam_stricmp(a, b) == 0;
+}
+
 static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam) {
     AgamConn *c = (AgamConn *)lpParam;
     AgamContext *ctx = NULL;
@@ -1470,6 +1378,18 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
     }
 
     if (strcmp(ctx->path_req, "/ws") == 0 && agam_ws_is_upgrade_request(ctx->req_buf)) {
+        char origin[256] = "", host[256] = "";
+        AgamIniConfig wcfg;
+        const char *o;
+        agam_get_config_snapshot(&wcfg);
+        ambil_header_val(ctx->req_buf, "Origin", origin, sizeof(origin));
+        ambil_header_val(ctx->req_buf, "Host", host, sizeof(host));
+        o = strstr(origin, "://");
+        if (!wcfg.ws_aktif || (origin[0] && !(o && agam_stricmp(o + 3, host) == 0) &&
+                               !origin_diizinkan(origin, wcfg.cors_allowed_origins))) {
+            kirim_error_sederhana(c, 403, "WebSocket tidak diizinkan");
+            agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
+        }
         if (agam_ws_handshake(c, ws_conn_send_cb, ctx->req_buf)) {
             agam_ws_serve_client(
                 c, c->sock,
@@ -1508,7 +1428,12 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
         } else {
             const char *dot = strrchr(rel, '.');
             if (dot && agam_stricmp(dot, ".agam") == 0) {
-                jalankan_file_agam(ctx, rel);
+                if (skrip_privat(rel)) {
+                    ctx->http_status = 404;
+                    tambah_html(ctx, "<h1>404 - Tidak Ditemukan</h1>");
+                } else {
+                    jalankan_file_agam(ctx, rel);
+                }
             } else if (kirim_file_statis(c, ctx, rel)) {
                 agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
             } else if (dot && mime_dari_ekstensi_publik(rel) == NULL) {
@@ -1517,7 +1442,12 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
             } else {
                 char try_agam[300];
                 snprintf(try_agam, sizeof(try_agam), "%s.agam", rel);
-                jalankan_file_agam(ctx, try_agam);
+                if (skrip_privat(try_agam)) {
+                    ctx->http_status = 404;
+                    tambah_html(ctx, "<h1>404 - Tidak Ditemukan</h1>");
+                } else {
+                    jalankan_file_agam(ctx, try_agam);
+                }
             }
         }
     }
@@ -1558,6 +1488,8 @@ static void jalankan_cron_harian_sekali(const char *script_file, const char *tgl
 
 static AgamThreadRet AGAM_THREAD_CALL daily_scheduler_thread(AgamThreadArg lpParam) {
     char last_run_date[16] = "";
+    char last_backup_date[16] = "";
+    time_t ulang_backup = 0, sync_berikut = 0;
     (void)lpParam;
     while (g_server_running) {
         AgamIniConfig cfg;
@@ -1570,7 +1502,7 @@ static AgamThreadRet AGAM_THREAD_CALL daily_scheduler_thread(AgamThreadArg lpPar
         }
         if (!g_server_running) break;
         agam_get_config_snapshot(&cfg);
-        if (!cfg.cron_aktif) continue;
+        if (!cfg.cron_aktif && !cfg.backup_aktif && !cfg.sync_aktif) continue;
         now_t = time(NULL);
 #ifdef _WIN32
         if (localtime_s(&tm_now, &now_t) != 0) continue;
@@ -1578,7 +1510,25 @@ static AgamThreadRet AGAM_THREAD_CALL daily_scheduler_thread(AgamThreadArg lpPar
         if (localtime_r(&now_t, &tm_now) == NULL) continue;
 #endif
         snprintf(today_str, sizeof(today_str), "%04d-%02d-%02d", tm_now.tm_year + 1900, tm_now.tm_mon + 1, tm_now.tm_mday);
-        if (tm_now.tm_hour == cfg.cron_jam && tm_now.tm_min == cfg.cron_menit && strcmp(last_run_date, today_str) != 0) {
+        /* backup: sekali sehari; bila gagal diulang tiap 10 menit sampai berhasil */
+        if (cfg.backup_aktif) {
+            int waktunya = strcmp(last_backup_date, today_str) != 0 &&
+                tm_now.tm_hour * 60 + tm_now.tm_min >= cfg.backup_jam * 60 + cfg.backup_menit;
+            if (waktunya || (ulang_backup && now_t >= ulang_backup)) {
+                int gagal;
+                snprintf(last_backup_date, sizeof(last_backup_date), "%s", today_str);
+                gagal = agam_backup_jalankan(&cfg);
+                if (gagal < 0) printf("[BACKUP] backup_db masih kosong di agam.ini\n");
+                ulang_backup = gagal > 0 ? time(NULL) + 600 : 0;
+                if (gagal > 0) printf("[BACKUP] akan dicoba lagi 10 menit lagi\n");
+                fflush(stdout);
+            }
+        }
+        if (cfg.sync_aktif && now_t >= sync_berikut) {
+            agam_sync_jalankan(&cfg);
+            sync_berikut = time(NULL) + cfg.sync_menit * 60;
+        }
+        if (cfg.cron_aktif && tm_now.tm_hour == cfg.cron_jam && tm_now.tm_min == cfg.cron_menit && strcmp(last_run_date, today_str) != 0) {
             snprintf(last_run_date, sizeof(last_run_date), "%s", today_str);
             jalankan_cron_harian_sekali(cfg.cron_script, today_str);
         }
@@ -1673,6 +1623,45 @@ static void print_cli_usage(const char *prog) {
         prog ? prog : "agamtama");
 }
 
+/* --check: hanya preprocess + kompilasi ke bytecode. Tidak ada satu pun instruksi yang dijalankan. */
+static int cek_sintaks_saja(AgamContext *ctx, const char *path) {
+    FILE *f = fopen(path, "rb");
+    char *raw = NULL, *proc = NULL;
+    AgamChunk *ch = NULL;
+    long sz;
+
+    if (f && fseek(f, 0, SEEK_END) == 0 && (sz = ftell(f)) >= 0 && fseek(f, 0, SEEK_SET) == 0 &&
+        (raw = (char *)malloc((size_t)sz + 1)) != NULL) {
+        raw[fread(raw, 1, (size_t)sz, f)] = '\0';
+        proc = preprocess_agam_source(raw);
+    }
+    if (f) fclose(f);
+    ctx->check_ketat = 2; /* 2 = --check: termasuk pemeriksaan variabel */
+    if (raw) {
+        const char *p = raw;
+        while ((p = strstr(p, "[@")) != NULL) {
+            const char *tutup = strstr(p + 2, "@]");
+            if (!tutup) {
+                snprintf(ctx->check_msg, sizeof(ctx->check_msg), "tag [@ tidak ditutup dengan @]");
+                break;
+            }
+            p = tutup + 2;
+        }
+    }
+    if (proc && !ctx->check_msg[0]) ch = compile_source_to_chunk(ctx, path, proc);
+    free(raw);
+    free(proc);
+    if (!ch || ctx->has_runtime_err) {
+        fprintf(stderr, "[CHECK GAGAL] %s: %s\n", path, ctx->check_msg[0] ? ctx->check_msg :
+                (ctx->has_runtime_err ? ctx->runtime_err : "skrip tidak dapat dikompilasi"));
+        agam_chunk_release(ch);
+        return 1;
+    }
+    agam_chunk_release(ch);
+    printf("[CHECK OK] %s\n", path);
+    return 0;
+}
+
 static int run_script_cli(const char *script_path, int check_only, int raw_json) {
     AgamContext *ctx;
     int rc = 0;
@@ -1697,15 +1686,7 @@ static int run_script_cli(const char *script_path, int check_only, int raw_json)
     snprintf(ctx->path_req, sizeof(ctx->path_req), "/%s", script_path);
 
     if (check_only) {
-        /* Validasi awal dengan membaca skrip via jalur yang sama */
-        jalankan_file_agam(ctx, script_path);
-        if (ctx->has_runtime_err) {
-            fprintf(stderr, "[CHECK GAGAL] %s\n", ctx->runtime_err);
-            rc = 1;
-        } else {
-            printf("[CHECK OK] %s\n", script_path);
-            rc = 0;
-        }
+        rc = cek_sintaks_saja(ctx, script_path);
         agam_ctx_destroy(ctx);
         return rc;
     }
@@ -1736,6 +1717,29 @@ int main(int argc, char **argv) {
     struct sockaddr_in addr;
     AgamIniConfig cfg;
     AgamTickMs last_sess_gc_ms = 0;
+
+    /* agamtama sync : kirim data sekarang */
+    if (argc >= 2 && strcmp(argv[1], "sync") == 0) {
+        int n;
+        agam_mutex_init(&g_ini_lock);
+        agam_get_config_snapshot(&cfg);
+        agam_sem_init(&g_http_client_sem, AGAM_MAX_HTTP_CALLS, AGAM_MAX_HTTP_CALLS);
+        agam_http_global_init();
+        n = agam_sync_jalankan(&cfg);
+        if (n == 0) printf("[SYNC] tidak ada transaksi baru\n");
+        agam_http_global_cleanup();
+        return n < 0 ? 1 : 0;
+    }
+
+    /* agamtama backup : jalankan backup sekarang (untuk tes atau Task Scheduler) */
+    if (argc >= 2 && strcmp(argv[1], "backup") == 0) {
+        int gagal;
+        agam_mutex_init(&g_ini_lock);
+        agam_get_config_snapshot(&cfg);
+        gagal = agam_backup_jalankan(&cfg);
+        if (gagal < 0) printf("[BACKUP] backup_db masih kosong di agam.ini\n");
+        return gagal == 0 ? 0 : 1;
+    }
     int rc_cli = 0;
 
     if (argc >= 2 && strcmp(argv[1], "mcp") == 0) {
@@ -1978,10 +1982,8 @@ int main(int argc, char **argv) {
     }
 
     g_server_running = 0;
-    if (g_server_sock_stop != AGAM_INVALID_SOCKET) {
-        g_server_sock_stop = AGAM_INVALID_SOCKET;
-        agam_close_socket(server_sock);
-    }
+    g_server_sock_stop = AGAM_INVALID_SOCKET;
+    agam_close_socket(server_sock);
 
     {
         int wait_loop = 0;

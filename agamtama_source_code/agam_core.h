@@ -235,7 +235,19 @@ typedef struct {
     int cron_jam;
     int cron_menit;
     char cron_script[128];
+    int sintaks_ketat;    /* 1 = skrip yang salah sintaks tidak dijalankan */
+    int backup_aktif, backup_jam, backup_menit, backup_simpan_hari;
+    char backup_db[512];   /* daftar file SQLite, dipisah koma */
+    char backup_dir[256];
+    int sync_aktif, sync_menit;
+    char redis_host[128], redis_password[128];
+    int redis_port;
+    char sync_db[256], sync_tabel[256], sync_url[512], sync_token[128];
+    char master_url[512], master_tabel[256];
     int exec_aktif;
+    int exec_web;      /* 1 = izinkan exec dari permintaan web lokal */
+    int trust_proxy;   /* 1 = percaya X-Forwarded-For dari proxy lokal */
+    int ws_aktif;      /* 1 = aktifkan /ws */
     int ssl_enable;
     char ssl_cert[256];
     char ssl_key[256];
@@ -268,7 +280,13 @@ typedef struct {
     void **ptrs;
     int count;
     int cap;
+    size_t *sizes;     /* ukuran tiap blok, dipakai pembersihan di tengah skrip */
+    size_t bytes;      /* total byte yang sedang dipegang */
 } AgamArena;
+
+/* Akar yang menunjuk nilai hidup: blok memori apa pun yang dipindai kata per kata. */
+typedef struct { const void *p; size_t n; } AgamGcAkar;
+void arena_gc(AgamArena *ar, int lantai, const AgamGcAkar *akar, int jumlah_akar);
 
 typedef enum {
     VAL_NIL = 0,
@@ -355,6 +373,13 @@ typedef struct {
     int is_head_request;
     int is_https_proxy;
     int is_cron_job;
+    int check_ketat;        /* 1 = --check: laporkan kesalahan sintaks */
+    char check_msg[1024];
+    void *gc_frames;        /* rantai stack VM yang sedang aktif */
+    int gc_lantai;          /* blok di bawah indeks ini tidak pernah dibebaskan di tengah jalan */
+    size_t gc_batas;
+    void *chunk_fungsi[32]; /* chunk yang fungsinya bisa dipanggil (file utama + sisipkan) */
+    int chunk_fungsi_n;
     int stop_output;
     char custom_content_type[128];
     char custom_headers[1024];

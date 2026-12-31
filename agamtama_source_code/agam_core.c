@@ -21,6 +21,12 @@ AgamIniConfig g_ini = {
     .cron_jam = 20,
     .cron_menit = 0,
     .cron_script = "cron_harian.agam",
+    .sintaks_ketat = 1,
+    .backup_jam = 1,
+    .backup_simpan_hari = 7,
+    .backup_dir = "backups",
+    .sync_menit = 5,
+    .redis_port = 6379,
     .ssl_enable = 0,
     .ssl_cert = "cert.pem",
     .ssl_key = "key.pem",
@@ -174,6 +180,8 @@ void arena_init(AgamArena *ar) {
     ar->ptrs = NULL;
     ar->count = 0;
     ar->cap = 0;
+    ar->sizes = NULL;
+    ar->bytes = 0;
 }
 
 void *arena_alloc(AgamArena *ar, size_t sz) {
@@ -183,7 +191,12 @@ void *arena_alloc(AgamArena *ar, size_t sz) {
     if (!p) return NULL;
     if (ar->count >= ar->cap) {
         int next_cap = (ar->cap == 0) ? 64 : ar->cap * 2;
-        void **grown = (void **)realloc(ar->ptrs, sizeof(void *) * (size_t)next_cap);
+        size_t *ukuran = (size_t *)realloc(ar->sizes, sizeof(size_t) * (size_t)next_cap);
+        void **grown = NULL;
+        if (ukuran) {
+            ar->sizes = ukuran;
+            grown = (void **)realloc(ar->ptrs, sizeof(void *) * (size_t)next_cap);
+        }
         if (!grown) {
             free(p);
             return NULL;
@@ -191,6 +204,8 @@ void *arena_alloc(AgamArena *ar, size_t sz) {
         ar->ptrs = grown;
         ar->cap = next_cap;
     }
+    ar->sizes[ar->count] = sz;
+    ar->bytes += sz;
     ar->ptrs[ar->count++] = p;
     return p;
 }
@@ -213,9 +228,81 @@ void arena_free_all(AgamArena *ar) {
         free(ar->ptrs[i]);
     }
     free(ar->ptrs);
+    free(ar->sizes);
+    ar->sizes = NULL;
+    ar->bytes = 0;
     ar->ptrs = NULL;
     ar->count = 0;
     ar->cap = 0;
+}
+
+/* --- PEMBERSIHAN KONSERVATIF (mark & sweep) ---
+ * Setiap kata di akar dan di blok hidup yang menunjuk ke dalam sebuah blok membuat blok itu hidup.
+ * Salah tebak hanya membuat memori tertahan, tidak pernah membebaskan yang masih dipakai. */
+typedef struct { uintptr_t awal; size_t n; int idx; char hidup; } GcBlok;
+
+static int gc_urut(const void *a, const void *b) {
+    uintptr_t x = ((const GcBlok *)a)->awal, y = ((const GcBlok *)b)->awal;
+    return x < y ? -1 : x > y;
+}
+
+static void gc_pindai(GcBlok *b, int nb, int *antre, int *na, const void *p, size_t n) {
+    const unsigned char *d = (const unsigned char *)p;
+    size_t i;
+    for (i = 0; i + sizeof(uintptr_t) <= n; i += sizeof(uintptr_t)) {
+        uintptr_t v;
+        int lo = 0, hi = nb - 1, k = -1;
+        memcpy(&v, d + i, sizeof(v));
+        if (v < b[0].awal || v >= b[nb - 1].awal + b[nb - 1].n) continue;
+        while (lo <= hi) {
+            int m = lo + (hi - lo) / 2;
+            if (b[m].awal <= v) { k = m; lo = m + 1; }
+            else hi = m - 1;
+        }
+        if (k >= 0 && !b[k].hidup && v < b[k].awal + b[k].n) {
+            b[k].hidup = 1;
+            antre[(*na)++] = k;
+        }
+    }
+}
+
+void arena_gc(AgamArena *ar, int lantai, const AgamGcAkar *akar, int jumlah_akar) {
+    int nb, i, na = 0, baru, *antre;
+    GcBlok *b;
+    if (!ar || lantai < 0 || ar->count - lantai < 2) return;
+    nb = ar->count - lantai;
+    b = (GcBlok *)malloc(sizeof(GcBlok) * (size_t)nb);
+    antre = (int *)malloc(sizeof(int) * (size_t)nb);
+    if (!b || !antre) { free(b); free(antre); return; }
+    for (i = 0; i < nb; i++) {
+        b[i].awal = (uintptr_t)ar->ptrs[lantai + i];
+        b[i].n = ar->sizes[lantai + i];
+        b[i].idx = lantai + i;
+        b[i].hidup = 0;
+    }
+    qsort(b, (size_t)nb, sizeof(GcBlok), gc_urut);
+    for (i = 0; i < jumlah_akar; i++) gc_pindai(b, nb, antre, &na, akar[i].p, akar[i].n);
+    /* blok lama (di bawah lantai) juga bisa diisi ulang dengan penunjuk ke blok baru */
+    for (i = 0; i < lantai; i++) gc_pindai(b, nb, antre, &na, ar->ptrs[i], ar->sizes[i]);
+    while (na > 0) {
+        int k = antre[--na];
+        gc_pindai(b, nb, antre, &na, (const void *)b[k].awal, b[k].n);
+    }
+    for (i = 0; i < nb; i++) {
+        if (b[i].hidup) continue;
+        ar->bytes -= b[i].n;
+        free((void *)b[i].awal);
+        ar->ptrs[b[i].idx] = NULL;
+    }
+    for (i = lantai, baru = lantai; i < ar->count; i++) {
+        if (!ar->ptrs[i]) continue;
+        ar->ptrs[baru] = ar->ptrs[i];
+        ar->sizes[baru] = ar->sizes[i];
+        baru++;
+    }
+    ar->count = baru;
+    free(b);
+    free(antre);
 }
 
 AgamValue *val_new_nil(AgamArena *ar) {
@@ -740,7 +827,7 @@ void set_script_error_ex(AgamContext *ctx, const char *file, int line, const cha
 
     if (!ctx->has_runtime_err) {
         ctx->has_runtime_err = 1;
-        if (cfg.debug_error || (ctx->is_cron_job && strcmp(ctx->http_method, "CHECK") == 0)) {
+        if (cfg.debug_error) {
             snprintf(ctx->runtime_err, sizeof(ctx->runtime_err), "%s", full_detail);
         } else {
             snprintf(ctx->runtime_err, sizeof(ctx->runtime_err),
@@ -961,6 +1048,56 @@ void muat_konfigurasi_ini(const char *path, AgamIniConfig *out_cfg) {
             if (m >= 0 && m <= 59) g_ini.cron_menit = m;
         } else if (strcmp(line, "exec_aktif") == 0) {
             g_ini.exec_aktif = (atoi(eq + 1) == 1) ? 1 : 0;
+        } else if (strcmp(line, "exec_web") == 0) {
+            g_ini.exec_web = (atoi(eq + 1) == 1) ? 1 : 0;
+        } else if (strcmp(line, "trust_proxy") == 0) {
+            g_ini.trust_proxy = (atoi(eq + 1) == 1) ? 1 : 0;
+        } else if (strcmp(line, "ws_aktif") == 0) {
+            g_ini.ws_aktif = (atoi(eq + 1) == 1) ? 1 : 0;
+        } else if (strcmp(line, "backup_aktif") == 0) {
+            g_ini.backup_aktif = (atoi(eq + 1) == 1) ? 1 : 0;
+        } else if (strcmp(line, "backup_jam") == 0) {
+            int v = atoi(eq + 1);
+            if (v >= 0 && v <= 23) g_ini.backup_jam = v;
+        } else if (strcmp(line, "backup_menit") == 0) {
+            int v = atoi(eq + 1);
+            if (v >= 0 && v <= 59) g_ini.backup_menit = v;
+        } else if (strcmp(line, "backup_simpan_hari") == 0) {
+            int v = atoi(eq + 1);
+            if (v >= 1 && v <= 3650) g_ini.backup_simpan_hari = v;
+        } else if (strcmp(line, "backup_db") == 0) {
+            snprintf(g_ini.backup_db, sizeof(g_ini.backup_db), "%s", eq + 1);
+        } else if (strcmp(line, "backup_dir") == 0) {
+            if (eq[1]) snprintf(g_ini.backup_dir, sizeof(g_ini.backup_dir), "%s", eq + 1);
+        } else if (strcmp(line, "sintaks_ketat") == 0) {
+            {
+                int v = atoi(eq + 1);
+                g_ini.sintaks_ketat = (v >= 0 && v <= 2) ? v : 1;
+            }
+        } else if (strcmp(line, "sync_aktif") == 0) {
+            g_ini.sync_aktif = (atoi(eq + 1) == 1) ? 1 : 0;
+        } else if (strcmp(line, "sync_menit") == 0) {
+            int v = atoi(eq + 1);
+            if (v >= 1 && v <= 1440) g_ini.sync_menit = v;
+        } else if (strcmp(line, "sync_db") == 0) {
+            snprintf(g_ini.sync_db, sizeof(g_ini.sync_db), "%s", eq + 1);
+        } else if (strcmp(line, "sync_tabel") == 0) {
+            snprintf(g_ini.sync_tabel, sizeof(g_ini.sync_tabel), "%s", eq + 1);
+        } else if (strcmp(line, "sync_url") == 0) {
+            snprintf(g_ini.sync_url, sizeof(g_ini.sync_url), "%s", eq + 1);
+        } else if (strcmp(line, "sync_token") == 0) {
+            snprintf(g_ini.sync_token, sizeof(g_ini.sync_token), "%s", eq + 1);
+        } else if (strcmp(line, "master_url") == 0) {
+            snprintf(g_ini.master_url, sizeof(g_ini.master_url), "%s", eq + 1);
+        } else if (strcmp(line, "master_tabel") == 0) {
+            snprintf(g_ini.master_tabel, sizeof(g_ini.master_tabel), "%s", eq + 1);
+        } else if (strcmp(line, "redis_host") == 0) {
+            snprintf(g_ini.redis_host, sizeof(g_ini.redis_host), "%s", eq + 1);
+        } else if (strcmp(line, "redis_password") == 0) {
+            snprintf(g_ini.redis_password, sizeof(g_ini.redis_password), "%s", eq + 1);
+        } else if (strcmp(line, "redis_port") == 0) {
+            int v = atoi(eq + 1);
+            if (v > 0 && v <= 65535) g_ini.redis_port = v;
         } else if (strcmp(line, "cron_script") == 0) {
             if (eq[1] != '\0' && strstr(eq + 1, "..") == NULL)
                 snprintf(g_ini.cron_script, sizeof(g_ini.cron_script), "%s", eq + 1);

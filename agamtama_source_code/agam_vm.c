@@ -3,7 +3,6 @@
 #include <errno.h>
 #include <ctype.h>
 #include "agam_exec.h"
-#include "agam_data.h"
 #include "agam_vm.h"
 #include <limits.h>
 #include "agam_crypto_sess.h"
@@ -936,8 +935,8 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         const char *cmd = val_to_cstr_arena(ar, args[0]);
         char *hasil;
         AgamValue *v;
-        if (!g_ini.exec_aktif || !lokal) {
-            return val_new_str(ar, "[ditolak] butuh exec_aktif = 1 dan akses lokal");
+        if (!g_ini.exec_aktif || (!ctx->is_cron_job && (!g_ini.exec_web || !lokal))) {
+            return val_new_str(ar, "[ditolak] butuh exec_aktif = 1 (dari web: juga exec_web = 1 dan akses lokal)");
         }
         if (agam_stricmp(fname, "buka_program") == 0) {
             return val_new_int(ar, agam_buka_program(cmd));
@@ -948,26 +947,6 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         v = val_new_str(ar, hasil);
         free(hasil);
         return v;
-    }
-    if (agam_stricmp(fname, "ekspor_csv") == 0 && argc >= 2) {
-        const char *sql_s = val_to_cstr_arena(ar, args[0]);
-        const char *path_s = val_to_cstr_arena(ar, args[1]);
-        return agam_ekspor_csv(ctx, sql_s, path_s, argc >= 3 ? val_to_cstr_arena(ar, args[2]) : ";", line);
-    }
-    if (agam_stricmp(fname, "cari_mirip") == 0 && argc >= 2) {
-        const char *kata_s = val_to_cstr_arena(ar, args[0]);
-        return agam_cari_mirip(ctx, kata_s, val_to_cstr_arena(ar, args[1]), line);
-    }
-    if (agam_stricmp(fname, "ekspor_json") == 0 && argc >= 2) {
-        const char *sql_s = val_to_cstr_arena(ar, args[0]);
-        return agam_ekspor_json(ctx, sql_s, val_to_cstr_arena(ar, args[1]), line);
-    }
-    if (agam_stricmp(fname, "backup_db") == 0 && argc >= 1) {
-        return agam_backup_db(ctx, val_to_cstr_arena(ar, args[0]));
-    }
-    if (agam_stricmp(fname, "impor_csv") == 0 && argc >= 2) {
-        const char *path_s = val_to_cstr_arena(ar, args[0]);
-        return agam_impor_csv(ctx, path_s, val_to_cstr_arena(ar, args[1]), line);
     }
     if (agam_stricmp(fname, "ip_klien") == 0) {
         return val_new_str(ar, ctx->client_ip[0] ? ctx->client_ip : "");
@@ -1012,6 +991,19 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
     if (agam_stricmp(fname, "body_mentah") == 0) {
         return val_new_str(ar, ctx->body_buf ? ctx->body_buf : "");
     }
+    if (agam_stricmp(fname, "cache_simpan") == 0 && argc >= 2) {
+        const char *k = val_to_cstr_arena(ar, args[0]);
+        const char *v = (args[1] && (args[1]->kind == VAL_MAP || args[1]->kind == VAL_LIST))
+                        ? val_to_json_arena(ar, args[1]) : val_to_cstr_arena(ar, args[1]);
+        return val_new_int(ar, agam_cache_simpan(k, v, argc >= 3 ? val_to_int(args[2]) : 60));
+    }
+    if (agam_stricmp(fname, "cache_ambil") == 0 && argc >= 1) {
+        char *v = agam_cache_ambil(ar, val_to_cstr_arena(ar, args[0]));
+        return v ? val_new_str(ar, v) : val_new_nil(ar);
+    }
+    if (agam_stricmp(fname, "cache_hapus") == 0 && argc >= 1) {
+        return val_new_int(ar, agam_cache_hapus(val_to_cstr_arena(ar, args[0])));
+    }
     if (agam_stricmp(fname, "ke_json") == 0 && argc >= 1) {
         return val_new_str(ar, val_to_json_arena(ar, args[0]));
     }
@@ -1036,7 +1028,7 @@ static AgamValue *eval_builtin(AgamContext *ctx, SymbolTable *symtab, const char
         return val_new_int(ar, 1);
     }
     if (agam_stricmp(fname, "db_transaksi_mulai") == 0) {
-        db_jalan_helper(ctx, ctx->db_driver == AGAM_DB_MYSQL ? "START TRANSACTION" : "BEGIN IMMEDIATE TRANSACTION;", line);
+        db_jalan_helper(ctx, "BEGIN IMMEDIATE TRANSACTION;", line);
         return val_new_int(ar, ctx->has_runtime_err ? 0 : 1);
     }
     if (agam_stricmp(fname, "db_transaksi_simpan") == 0) {
@@ -1619,13 +1611,65 @@ static int vm_push(AgamContext *ctx, AgamChunk *ch, AgamValue **stack, int *sp, 
     return 1;
 }
 
+typedef struct GcFrame {
+    AgamValue **stack;
+    int *sp;
+    SymbolTable *st;
+    struct GcFrame *prev;
+} GcFrame;
+
+#define AGAM_GC_MIN_BYTES (8u * 1024u * 1024u)
+
+/* Dipanggil di ujung putaran loop: buang nilai sementara yang sudah tidak ditunjuk siapa pun. */
+static void vm_gc(AgamContext *ctx) {
+    AgamGcAkar akar[2 * 160 + 4];
+    int n = 0;
+    GcFrame *f;
+    SymbolTable *terakhir = NULL;
+    for (f = (GcFrame *)ctx->gc_frames; f; f = f->prev) {
+        if (n + 2 > (int)(sizeof(akar) / sizeof(akar[0]))) return; /* terlalu dalam: jangan ambil risiko */
+        akar[n].p = f->stack;
+        akar[n++].n = (size_t)*f->sp * sizeof(AgamValue *);
+        if (f->st != terakhir) {
+            terakhir = f->st;
+            akar[n].p = f->st->items;
+            akar[n++].n = (size_t)f->st->count * sizeof(f->st->items[0]);
+        }
+    }
+    arena_gc(&ctx->arena, ctx->gc_lantai, akar, n);
+    ctx->gc_batas = ctx->arena.bytes * 2 > AGAM_GC_MIN_BYTES ? ctx->arena.bytes * 2 : AGAM_GC_MIN_BYTES;
+#ifdef AGAM_GC_STRESS
+    ctx->gc_batas = 0; /* tes: bersihkan di setiap putaran */
+#endif
+}
+
+static AgamValue *vm_run_range_dalam(AgamContext *ctx, AgamChunk *ch, SymbolTable *symtab,
+                                     int start_ip, int stop_on_ret, int line, AgamExecGuard *guard,
+                                     AgamValue **stack, int *psp);
+
 static AgamValue *vm_run_range_guarded(AgamContext *ctx, AgamChunk *ch, SymbolTable *symtab,
                                        int start_ip, int stop_on_ret, int line, AgamExecGuard *guard) {
     AgamValue *stack[AGAM_VM_STACK_CAP];
     int sp = 0;
+    GcFrame frame;
+    AgamValue *hasil;
+    frame.stack = stack;
+    frame.sp = &sp;
+    frame.st = symtab;
+    frame.prev = (GcFrame *)ctx->gc_frames;
+    ctx->gc_frames = &frame;
+    hasil = vm_run_range_dalam(ctx, ch, symtab, start_ip, stop_on_ret, line, guard, stack, &sp);
+    ctx->gc_frames = frame.prev;
+    return hasil;
+}
+
+static AgamValue *vm_run_range_dalam(AgamContext *ctx, AgamChunk *ch, SymbolTable *symtab,
+                                       int start_ip, int stop_on_ret, int line, AgamExecGuard *guard,
+                                       AgamValue **stack, int *psp) {
     int ip = start_ip;
     AgamArena *ar = &ctx->arena;
 
+#define sp (*psp)
     while (!ctx->has_runtime_err && !ctx->stop_output && ctx->redirect_url[0] == '\0' && ip >= 0 && ip < ch->code_len) {
         AgamInst inst = ch->code[ip++];
         int ln = inst.line ? inst.line : line;
@@ -1900,6 +1944,7 @@ static AgamValue *vm_run_range_guarded(AgamContext *ctx, AgamChunk *ch, SymbolTa
                 break;
             }
             case OP_JMP:
+                if (inst.a < ip && ctx->arena.bytes > ctx->gc_batas) vm_gc(ctx);
                 ip = inst.a;
                 break;
             case OP_JMP_IF_FALSE: {
@@ -1929,6 +1974,7 @@ static AgamValue *vm_run_range_guarded(AgamContext *ctx, AgamChunk *ch, SymbolTa
                 int i;
                 AgamValue *builtin_res;
                 const AgamBcFunc *bfn = NULL;
+                AgamChunk *chf = ch;
 
                 if (argc > 12) {
                     set_script_error_ex(ctx, ch->filename, ln,
@@ -1955,6 +2001,17 @@ static AgamValue *vm_run_range_guarded(AgamContext *ctx, AgamChunk *ch, SymbolTa
                         break;
                     }
                 }
+                for (i = 0; !bfn && i < ctx->chunk_fungsi_n; i++) {
+                    AgamChunk *lain = (AgamChunk *)ctx->chunk_fungsi[i];
+                    int j;
+                    for (j = 0; j < lain->func_count; j++) {
+                        if (agam_stricmp(lain->funcs[j].name, fname) == 0) {
+                            bfn = &lain->funcs[j];
+                            chf = lain;
+                            break;
+                        }
+                    }
+                }
                 if (!bfn) {
                     set_script_error_ex(ctx, ch->filename, ln, "fungsi tidak ditemukan", "periksa nama fungsi atau definisi 'Fungsi'");
                     return val_new_nil(ar);
@@ -1976,7 +2033,7 @@ static AgamValue *vm_run_range_guarded(AgamContext *ctx, AgamChunk *ch, SymbolTa
                         Symbol *ps = ensure_symbol_in_frame(ctx, symtab, bfn->params[i], 1, 65535, 1, next_depth, 1, ln);
                         if (ps) ps->val = (i < argc && args[i]) ? args[i] : val_new_nil(ar);
                     }
-                    fres = vm_run_range_guarded(ctx, ch, symtab, bfn->entry_ip, 1, ln, guard);
+                    fres = vm_run_range_guarded(ctx, chf, symtab, bfn->entry_ip, 1, ln, guard);
                     symtab->count = saved_count;
                     symtab->current_call_depth = saved_depth;
                     if (agam_vm_apply_guard_err(ctx, ch, ln, agam_guard_check_deadline_now(guard))) {
@@ -2326,6 +2383,8 @@ static AgamValue *vm_run_range_guarded(AgamContext *ctx, AgamChunk *ch, SymbolTa
     return val_new_int(ar, 0);
 }
 
+#undef sp
+
 void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, SymbolTable *shared_symtab, int is_include) {
     char clean_name[256] = "";
     char resolved_path[AGAM_MAX_PATH];
@@ -2436,25 +2495,26 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     }
     fclose(f);
 
-    {
-        /* setiap [@agam, [@=, [@raw wajib punya @] sebelum tag berikutnya */
+    ctx->check_ketat = cfg.sintaks_ketat;
+    ctx->check_msg[0] = '\0';
+    if (cfg.sintaks_ketat) {
         const char *p = raw_src;
         while ((p = strstr(p, "[@")) != NULL) {
-            const char *tutup, *q;
-            if (strncmp(p, "[@agam", 6) != 0 && strncmp(p, "[@=", 3) != 0 && strncmp(p, "[@raw", 5) != 0) { p += 2; continue; }
-            tutup = strstr(p + 3, "@]");
-            q = p + 2;
-            while ((q = strstr(q, "[@")) != NULL && strncmp(q, "[@agam", 6) != 0 && strncmp(q, "[@=", 3) != 0 && strncmp(q, "[@raw", 5) != 0) q += 2;
-            if (!tutup || (q && q < tutup)) {
-                int baris = 1;
-                for (q = raw_src; q < p; q++) baris += *q == '\n';
-                set_script_error_ex(ctx, clean_name, baris, "tag [@ belum ditutup @]", NULL);
-                break;
+            const char *tutup = strstr(p + 2, "@]");
+            if (!tutup) {
+                /* tanpa ini, sisa kode skrip akan tampil ke pengunjung */
+                char pesan[400];
+                snprintf(pesan, sizeof(pesan), "%s: tag [@ tidak ditutup dengan @]", clean_name);
+                free(raw_src);
+                set_script_error(ctx, 1, pesan);
+                if (is_include) ctx->include_depth--;
+                else if (guard_owner) agam_guard_release_request(ctx);
+                return;
             }
             p = tutup + 2;
         }
     }
-    proc_src = ctx->has_runtime_err ? NULL : preprocess_agam_source(raw_src);
+    proc_src = preprocess_agam_source(raw_src);
     free(raw_src);
     if (!proc_src) {
         set_script_error(ctx, 1, "gagal memproses blok [@agam ... @]");
@@ -2468,16 +2528,11 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
     chunk = get_cached_chunk(ctx, resolved_path, clean_name, proc_src);
     free(proc_src);
 
-    /* --check: cukup kompilasi, jangan dijalankan */
-    if (chunk && ctx->is_cron_job && strcmp(ctx->http_method, "CHECK") == 0) {
-        agam_chunk_release(chunk);
-        if (is_include) ctx->include_depth--;
-        else if (guard_owner) agam_guard_release_request(ctx);
-        return;
-    }
-
     if (!chunk) {
-        set_script_error(ctx, 1, "gagal mengompilasi skrip menjadi bytecode");
+        char pesan[600];
+        snprintf(pesan, sizeof(pesan), "%s: %s", clean_name,
+                 ctx->check_msg[0] ? ctx->check_msg : "gagal mengompilasi skrip menjadi bytecode");
+        set_script_error(ctx, 1, pesan);
         if (is_include) ctx->include_depth--;
         else if (guard_owner) agam_guard_release_request(ctx);
         return;
@@ -2510,8 +2565,26 @@ void jalankan_file_agam_internal(AgamContext *ctx, const char *nama_file, Symbol
         }
     }
 
+    if (!is_include) {
+        ctx->gc_frames = NULL;
+        ctx->gc_lantai = ctx->arena.count; /* milik pemanggil tidak disentuh */
+        ctx->gc_batas = ctx->arena.bytes + AGAM_GC_MIN_BYTES;
+#ifdef AGAM_GC_STRESS
+        ctx->gc_batas = 0;
+#endif
+        ctx->chunk_fungsi_n = 0;
+    }
+    if (chunk->func_count > 0 && ctx->chunk_fungsi_n < 32) {
+        agam_chunk_retain(chunk);
+        ctx->chunk_fungsi[ctx->chunk_fungsi_n++] = chunk;
+    }
+
     vm_run_range_guarded(ctx, chunk, st, 0, 0, 1, guard);
     agam_chunk_release(chunk);
+    if (!is_include) {
+        while (ctx->chunk_fungsi_n > 0)
+            agam_chunk_release((AgamChunk *)ctx->chunk_fungsi[--ctx->chunk_fungsi_n]);
+    }
 
     if (is_include) ctx->include_depth--;
     else if (guard_owner) agam_guard_release_request(ctx);
