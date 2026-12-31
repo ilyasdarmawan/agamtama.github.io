@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Agamtama Engine 3.6+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia</title>
-  <meta name="description" content="Agamtama Engine adalah runtime & bahasa skrip web server-side (.agam) berbasis C yang ringan, cepat, dengan sintaks Bahasa Indonesia, CLI, server MCP, Transpiler IoT (--ke-ino ESP32 & Arduino Uno), SQLite WAL, MySQL/MariaDB, SSE Real-time, WebSocket, Async Task, RAG & Dual-LLM, SMTP Email, dan Retensi File." />
+  <meta name="description" content="Agamtama Engine adalah runtime & bahasa skrip web server-side (.agam) berbasis C yang ringan, cepat, dengan sintaks Bahasa Indonesia, CLI, Transpiler IoT (--ke-ino ESP32 & Arduino Uno), SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, SMTP Email, dan Retensi File." />
   <link rel="canonical" href="https://ilyasdarmawan.github.io/agamtama.github.io/" />
 
   <!-- Open Graph (WhatsApp, Telegram, Facebook, LinkedIn, Discord) -->
@@ -13,7 +13,7 @@
   <meta property="og:locale" content="id_ID" />
   <meta property="og:url" content="https://ilyasdarmawan.github.io/agamtama.github.io/" />
   <meta property="og:title" content="Agamtama Engine 3.6+ — Web Server-Side Berbahasa Indonesia" />
-  <meta property="og:description" content="Runtime & bytecode VM berbasis C yang ringan dengan sintaks Bahasa Indonesia, CLI, MCP, Transpiler IoT (--ke-ino), SQLite WAL, MySQL/MariaDB, SSE Real-time, WebSocket, Async Task, RAG & Dual-LLM, dan SMTP Email." />
+  <meta property="og:description" content="Runtime & bytecode VM berbasis C yang ringan dengan sintaks Bahasa Indonesia, CLI, Transpiler IoT (--ke-ino), SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, dan SMTP Email." />
   <meta property="og:image" content="https://ilyasdarmawan.github.io/agamtama.github.io/og-agamtama.png" />
   <meta property="og:image:secure_url" content="https://ilyasdarmawan.github.io/agamtama.github.io/og-agamtama.png" />
   <meta property="og:image:type" content="image/png" />
@@ -25,7 +25,7 @@
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:url" content="https://ilyasdarmawan.github.io/agamtama.github.io/" />
   <meta name="twitter:title" content="Agamtama Engine 3.6+ — Web Server-Side Berbahasa Indonesia" />
-  <meta name="twitter:description" content="Runtime & bytecode VM berbasis C yang ringan dengan sintaks Bahasa Indonesia, CLI, MCP, Transpiler IoT (--ke-ino), SQLite WAL, MySQL/MariaDB, SSE Real-time, WebSocket, Async Task, RAG & Dual-LLM, dan SMTP Email." />
+  <meta name="twitter:description" content="Runtime & bytecode VM berbasis C yang ringan dengan sintaks Bahasa Indonesia, CLI, Transpiler IoT (--ke-ino), SQLite WAL, MySQL/MariaDB, SSE Real-time, Async Task, RAG & Dual-LLM, dan SMTP Email." />
   <meta name="twitter:image" content="https://ilyasdarmawan.github.io/agamtama.github.io/og-agamtama.png" />
   <meta name="twitter:image:alt" content="Agamtama Engine 3.6+ — Bahasa Pemrograman Web Server-Side Berbahasa Indonesia" />
 
@@ -467,11 +467,11 @@
       <div class="container">
         <div class="version-pill">
           <span class="version-dot"></span>
-          <span>Rilis Terbaru <strong>Agamtama Runtime v3.6+</strong> &bull; 30 File Sumber Modular (592 KB), CLI, MCP, Transpiler --ke-ino, Bytecode VM, RAG &amp; SSE</span>
+          <span>Rilis Terbaru <strong>Agamtama Runtime v3.6+</strong> &bull; CLI, Transpiler --ke-ino (ESP32 &amp; Uno), Bytecode VM, RAG &amp; SSE</span>
         </div>
         <h1>Bangun Web Server-Side Cepat dengan <span>Bahasa Indonesia</span></h1>
         <p class="lead">
-          Agamtama adalah bahasa skrip dan web runtime mandiri berarsitektur C yang ringan, dilengkapi CLI (<code>run</code>, <code>--check</code>, <code>--ke-ino</code>, <code>mcp</code>), SQLite3 WAL, MySQL/MariaDB, Async Task non-blocking, Real-time SSE &amp; WebSocket, RAG &amp; Dual-LLM, klien SMTP OpenSSL, modul data/eksekusi (<code>agam_data.c</code>, <code>agam_exec.c</code>), serta keamanan PBKDF2 &amp; CSRF bawaan.
+          Agamtama adalah bahasa skrip dan web runtime mandiri berarsitektur C yang ringan, dilengkapi CLI (<code>run</code>, <code>--check</code>, <code>--ke-ino</code>, <code>mcp</code>), SQLite3 WAL, MySQL/MariaDB, Async Task non-blocking, Real-time SSE &amp; WebSocket, RAG &amp; Dual-LLM, klien SMTP OpenSSL, serta keamanan PBKDF2 &amp; CSRF bawaan.
         </p>
         <div class="hero-actions">
           <a href="agamtama_v3.zip" download="agamtama_v3.zip" class="btn btn-primary">
@@ -487,7 +487,7 @@
           </a>
         </div>
         <div class="sub-meta">
-          Lintas platform Windows &amp; Linux &bull; Arsitektur modular: <code>agam_vm.c</code>, <code>agam_compiler.c</code>, <code>agam_data.c</code>, <code>agam_exec.c</code>, <code>agam_mcp.c</code>, <code>agam_iot_transpile.c</code>
+          Lintas platform Windows &amp; Linux &bull; Termasuk CLI <code>--ke-ino</code>, <code>sensor_api.agam</code>, <code>sse_sensor.agam</code> &amp; Admin Database Visual
         </div>
 
         <!-- INTERACTIVE CODE PREVIEW -->
@@ -604,23 +604,23 @@ akhir
       <div class="container">
         <div class="sec-head">
           <h2>Dirancang untuk Kecepatan &amp; Kesederhanaan</h2>
-          <p>Semua kebutuhan pengembangan web modern, CLI + transpiler IoT, server MCP AI, otomasi server, dan integrasi AI sudah tertanam langsung di dalam 30 file sumber modular C tanpa dependensi berlapis.</p>
+          <p>Semua kebutuhan pengembangan web modern, CLI + transpiler IoT, otomasi server, dan integrasi AI sudah tertanam langsung di dalam satu mesin runtime tanpa dependensi berlapis.</p>
         </div>
         <div class="grid-3">
           <div class="feat-card">
             <div class="feat-icon">CLI</div>
-            <h3>CLI, MCP &amp; Transpiler --ke-ino</h3>
-            <p>Jalankan <code>run [--json]</code>, <code>--check</code>, server MCP <code>mcp</code> (<code>agam_mcp.c</code>) untuk AI, serta transpile AST <code>--ke-ino --target esp32|arduino</code> dengan auto-lift variabel dan <em>hook</em> <code>kirim_sensor</code> / <code>post_sensor</code>.</p>
+            <h3>CLI &amp; Transpiler --ke-ino</h3>
+            <p>Jalankan <code>run [--json]</code>, <code>--check</code>, server MCP <code>mcp</code> untuk AI, serta transpile AST <code>--ke-ino --target esp32|arduino</code> dengan auto-lift variabel dan <em>hook</em> <code>kirim_sensor</code> / <code>post_sensor</code>.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">C/VM</div>
             <h3>Performa Native Bytecode VM</h3>
-            <p>Dikompilasi langsung oleh <code>agam_compiler.c</code> ke bytecode internal dan dieksekusi oleh <code>agam_vm.c</code>, didukung <code>agam_data.c</code> dan <code>agam_exec.c</code>. Hemat RAM, startup instan, dan mendukung <em>hot-reload</em> <code>agam.ini</code>.</p>
+            <p>Dikompilasi langsung ke bytecode internal yang dieksekusi oleh mesin virtual berbasis C. Hemat RAM, startup instan, mendukung <em>hot-reload</em> <code>agam.ini</code>, dan lintas platform Windows &amp; Linux.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">DB</div>
             <h3>SQLite3 WAL &amp; MySQL/MariaDB</h3>
-            <p>Satu API seragam di <code>agam_db.c</code> untuk database lokal berkecepatan tinggi maupun server MySQL/MariaDB, lengkap dengan <em>prepared statement</em>, integer 64-bit, fixed-point keuangan, dan transaksi atomik.</p>
+            <p>Satu API seragam untuk database lokal berkecepatan tinggi maupun server MySQL/MariaDB, lengkap dengan <em>prepared statement</em>, integer 64-bit, fixed-point keuangan, dan transaksi atomik.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">RAG</div>
@@ -630,17 +630,17 @@ akhir
           <div class="feat-card">
             <div class="feat-icon">SMTP</div>
             <h3>Klien SMTP &amp; Retensi File Tanggal</h3>
-            <p>Kirim email langsung lewat <code>kirim_email_smtp()</code> (plaintext, STARTTLS 587, SMTPS 465 OpenSSL) di <code>agam_smtp.c</code> dan kelola arsip otomatis memakai <code>hapus_file_tgl()</code> dengan pengaman <code>dry_run</code>.</p>
+            <p>Kirim email langsung lewat <code>kirim_email_smtp()</code> (plaintext, STARTTLS 587, SMTPS 465 OpenSSL) dan kelola arsip otomatis memakai <code>hapus_file_tgl()</code> dengan pengaman <code>dry_run</code>.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">SSE</div>
             <h3>Real-Time SSE, WS &amp; Async Task</h3>
-            <p>Bangun chat, telemetri IoT (<code>sensor_api.agam</code> + <code>sse_sensor.agam</code>), dan WebSocket <code>/ws</code> (<code>agam_ws.c</code>), serta jalankan tugas berat non-blocking dengan <code>mulai_tugas()</code>, <code>status_tugas()</code>, dan <code>tunggu_tugas()</code>.</p>
+            <p>Bangun chat, telemetri IoT (<code>sensor_api.agam</code> + <code>sse_sensor.agam</code>), dan WebSocket <code>/ws</code> (aktifkan dengan <code>ws_aktif = 1</code>), serta jalankan tugas berat non-blocking dengan <code>mulai_tugas()</code>, <code>status_tugas()</code>, dan <code>tunggu_tugas()</code>.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">SEC</div>
             <h3>Keamanan Berlapis Bawaan</h3>
-            <p>Auto-escaping HTML anti-XSS (<code>[@= ... @]</code>), token CSRF otomatis, hash sandi <code>PBKDF2-HMAC-SHA256</code>, <code>verifikasi_pass()</code>, <code>batas_laju()</code>, dan dukungan HTTPS/TLS di <code>agam_crypto_sess.c</code>.</p>
+            <p>Auto-escaping HTML anti-XSS (<code>[@= ... @]</code>), token CSRF otomatis, hash sandi <code>PBKDF2-HMAC-SHA256</code>, <code>verifikasi_pass()</code>, <code>batas_laju()</code>, HTTPS/TLS, serta eksekusi program luar dan WebSocket yang mati secara bawaan.</p>
           </div>
           <div class="feat-card">
             <div class="feat-icon">WIB</div>
@@ -691,26 +691,26 @@ akhir
       <div class="container">
         <div class="sec-head">
           <h2>Koding Lebih Cepat Bersama AI Assistant</h2>
-          <p>Salin <strong>System Prompt Referensi Agamtama v3.6+</strong> di bawah ini dan tempelkan ke ChatGPT, Gemini, atau Claude agar AI dapat menulis kode <code>.agam</code>, CLI, MCP, dan transpiler <code>--ke-ino</code> yang 100% akurat.</p>
+          <p>Salin <strong>System Prompt Referensi Agamtama v3.6+</strong> di bawah ini dan tempelkan ke ChatGPT, Gemini, atau Claude agar AI dapat menulis kode <code>.agam</code>, CLI, dan transpiler <code>--ke-ino</code> yang 100% akurat.</p>
         </div>
         <div class="ai-box">
           <div class="ai-header">
             <span class="ai-badge">&#10024; System Prompt Resmi Agamtama Runtime v3.6+</span>
             <button class="copy-btn" id="copyPromptBtn" onclick="copySystemPrompt()">Salin Prompt AI</button>
           </div>
-          <pre class="prompt-preview" id="systemPromptText">Kamu adalah asisten pengembang untuk bahasa skrip server-side `.agam` dan CLI/transpiler IoT yang dijalankan oleh Agamtama Runtime v3.6+ (30 file sumber modular C termasuk `agam_data.c`, `agam_exec.c`, dan `agam_mcp.c`).
+          <pre class="prompt-preview" id="systemPromptText">Kamu adalah asisten pengembang untuk bahasa skrip server-side `.agam` dan CLI/transpiler IoT yang dijalankan oleh Agamtama Runtime v3.6+
 
 Patuhi aturan sintaks, CLI, dan runtime berikut secara ketat—JANGAN mengarang fitur atau kata kunci yang tidak ada.
 (Seluruh aturan di bawah sudah diuji langsung pada runtime; poin bertanda [PERHATIAN] adalah jebakan yang sering menimbulkan bug.)
 
 0. CLI &amp; TRANSPILER IOT (`--ke-ino` / `--iot-ino` / `--transpile-ino`):
    - `agamtama run &lt;file.agam&gt;` : eksekusi skrip `.agam` secara lokal.
-   - `agamtama --check &lt;file.agam&gt;` : [PERHATIAN] skrip IKUT DIJALANKAN, bukan hanya cek sintaks.
+   - `agamtama --check &lt;file.agam&gt;` : cek awal tanpa menjalankan skrip.
+   - `--check` hanya mengompilasi tanpa menjalankan skrip. File `sisipkan` tidak ikut diperiksa, `--check` melaporkan blok/kurung/string yang tidak ditutup dan fungsi tak dikenal beserta nomor baris; juga variabel yang tidak pernah diisi (kecuali pada file yang memakai sisipkan), beberapa kesalahan sekaligus.
    - `agamtama run &lt;file.agam&gt; --json` : `--json` hanya sah sebagai opsi `run`.
-   - `agamtama mcp [folder_proyek]` : server MCP (stdio) via `agam_mcp.c`. Tool: `daftar_file`, `baca_file`, `tulis_file`, `transpile_ino`, `jalankan_skrip` (benar-benar mengeksekusi; minta persetujuan sebelum menghapus data atau memanggil API luar).
+   - `agamtama mcp [folder_proyek]` : server MCP (stdio). Tool: `daftar_file`, `baca_file`, `tulis_file`, `transpile_ino`, `jalankan_skrip` (benar-benar mengeksekusi; minta persetujuan sebelum menghapus data atau memanggil API luar).
    - `agamtama --ke-ino &lt;file.agam&gt; --target esp32|arduino -o &lt;out.ino&gt;` : transpiler AST (`agam_iot_transpile.c`) ke sketsa `.ino` dengan `setup()` dan `loop()`, auto-lift variabel lintas-scope, dan `Serial.begin` (`115200` untuk ESP32, `9600` untuk Arduino Uno).
    - Hook IoT: `pinMode`/`mode_pin`, `digitalWrite`/`tulis_digital`, `delay`/`tunda`, `analogRead`/`baca_analog`, `cetak`, serta `kirim_sensor`/`post_sensor` (pada target `esp32` menyuntikkan `#if defined(ESP32)` + `agam_post_sensor(pin, nilai, batas, status)`; pada target `arduino` diganti komentar agar build AVR aman).
-   - Pipeline Server IoT + SSE: `sensor_api.agam` (`POST /api/sensor` -&gt; SQLite WAL `log_sensor` &amp; `sse_antrean`) + `sse_sensor.agam` (`GET /sse/sensor` -&gt; `text/event-stream` + `: ping\n\n`).
 
 1. TAG TEMPLATE &amp; PREPROCESSOR:
    - `[@agam ... @]` : blok statement/kode Agam di dalam HTML.
@@ -720,7 +720,7 @@ Patuhi aturan sintaks, CLI, dan runtime berikut secara ketat—JANGAN mengarang 
 
 2. KOMENTAR, VARIABEL &amp; TIPE DATA:
    - Komentar: `// ...` atau `' ...` sampai akhir baris.
-   - Variabel mutable: `var nama = nilai` atau `dim nama = nilai`. Deklarasi bertipe juga valid: `int n = 4`, `float f = 2.5`, `string s = ""`, `var s as string = "abc"`, `string z maks 10 = "hai"`.
+   - Variabel mutable: `var nama = nilai` atau `dim nama = nilai`. Deklarasi bertipe juga valid: `int n = 4`, `float f = 2.5`, `string s = ""`, `var s as string = "abc"`, `var z as string maks 10 = "hai"`.
    - Variabel immutable: `let nama = nilai` atau `const nama = nilai` (mengubahnya menimbulkan error runtime).
    - PENTING: Setiap variabel tujuan pada perintah `ke &lt;nama_var&gt;` (`ambil_query`, `ambil_post`, `ambil_file`, `db_ambil`, `hash_pass`, `session_get`, `ambil_url`, `ambil_json`) WAJIB sudah dideklarasikan menggunakan `var`/`dim`/tipe (bukan `let`), jika tidak runtime error "variabel tujuan ... bersifat 'let' atau belum ada".
    - Integer adalah 64-bit bertanda (-9.223.372.036.854.775.808 s/d 9.223.372.036.854.775.807), sama di Windows dan Linux. Perhitungan `+`, `-`, `*`, `/`, `%`, perbandingan, `pangkat`, `mutlak`, `acak`, dan `ke_int` memakai presisi 64-bit penuh. Bila hasil `+ - *` melebihi rentang 64-bit atau literal terlalu besar, hasilnya otomatis menjadi float. `ke_int("99999999999999999999")` menjenuh ke nilai maksimum.
@@ -741,6 +741,7 @@ Patuhi aturan sintaks, CLI, dan runtime berikut secara ketat—JANGAN mengarang 
 
 5. STATEMENT KHUSUS &amp; FUNGSI BAWAAN:
    - Output &amp; HTTP: `respon`/`cetak`/`tampilkan`, `respon html`, `respon json`, `respon raw`/`respon teks`, `alih_ke`, `sisipkan`, `status_http`, `header_http`, `berhenti()`, `ambil_header()`, `metode_http()`, `body_mentah()`.
+   - Program luar: `jalankan_program`, `buka_program` (lihat bagian 7).
    - Input &amp; upload: `ambil_query`, `ambil_post`, `ambil_file ... ke &lt;var&gt;`, `ambil_url ... ke &lt;var&gt;` (SSRF guard), `ambil_json`, `kirim_json`.
    - Validasi &amp; keamanan: `wajib`, `rentang`, `hash_pass`, `verifikasi_pass`, `batas_laju`, `ip_klien`, `banding_aman`, `csrf_token`, `validasi_csrf`.
    - Cookie &amp; session: `set_cookie`, `session_set`, `session_get`, `session_hapus`, `session_clear`, `session_regenerasi()`/`rotasi_sesi()`.
@@ -753,10 +754,43 @@ Patuhi aturan sintaks, CLI, dan runtime berikut secara ketat—JANGAN mengarang 
 
 6. POLA KODE PENDEK &amp; EFEKTIF:
    - Paging: `total_hal = (total_baris + per_hal - 1) / per_hal`, `offset_sql = hal * per_hal`.
-   - Query dinamis aman: `db_jalan_param` / `db_kueri_param` dengan `?` + daftar putih nama tabel/kolom.
-   - File statis &amp; download: `kirim_file_statis` pada `main.c` v3.6.0 tidak menyisipkan `Content-Disposition: attachment` otomatis; atur header eksplisit bila perlu.
-   - Upload: ekstensi berbahaya selalu ditolak.
-   - Build Windows/Linux: sertakan seluruh modul `.c`: `main.c`, `agam_core.c`, `agam_crypto_sess.c`, `agam_data.c`, `agam_db.c`, `agam_exec.c`, `agam_http_net.c`, `agam_ai_analitik.c`, `agam_compiler.c`, `agam_vm.c`, `agam_async_task.c`, `agam_smtp.c`, `agam_ws.c`, `agam_iot_transpile.c`, `agam_mcp.c` (jangan masukkan `.h` ke argumen `gcc`).</pre>
+   - Pipeline IoT + SSE: `sensor_api.agam` (`POST /api/sensor` -> SQLite WAL `log_sensor` &amp; `sse_antrean`) + `sse_sensor.agam` (`GET /sse/sensor` -> `text/event-stream` + `: ping\n\n`).
+   - Build Windows/Linux: sertakan `agam_iot_transpile.c`, `agam_async_task.c`, `agam_smtp.c`, `agam_ws.c`, `agam_mcp.c`, `agam_exec.c` bersama `main.c` dan `agam_vm.c` (jangan masukkan `.h` ke argumen `gcc`).
+
+7. KEAMANAN, KONFIGURASI &amp; PERFORMA:
+   - `jalankan_program(perintah)` (mengembalikan output) dan `buka_program(perintah)`: CLI/cron butuh `exec_aktif = 1`; dari web butuh `exec_aktif = 1`, `exec_web = 1`, dan akses lokal. Bawaan mati. JANGAN menempelkan input pengguna ke perintah.
+   - `trust_proxy = 1` hanya jika di belakang nginx/Caddy di mesin yang sama; IP klien diambil dari entri terakhir `X-Forwarded-For`. `X-Real-IP` tidak dibaca.
+   - WebSocket `/ws` mati kecuali `ws_aktif = 1`; `Origin` harus sama dengan host atau terdaftar di `cors_allowed_origins`.
+   - File `cron_script` tidak bisa dipanggil lewat URL (404).
+   - Produksi: `exec_aktif = 0`, `exec_web = 0`, `debug_error = 0`, `url_allow_private = 0`, `csp` ketat (bukan `off`), user database bukan root.
+   - Nilai sementara di dalam loop dibersihkan otomatis; data yang masih disimpan di variabel/List/Map tetap memakan RAM. JANGAN mengambil seluruh tabel besar: pakai `LIMIT`/`OFFSET`, `SUM`/`COUNT`/`GROUP BY`, dan index. Contoh: `db_semua_json("SELECT id, nama FROM karyawan ORDER BY id LIMIT 50 OFFSET ?", 0)`.
+   - Rekap besar: isi tabel ringkasan lewat `cron_script`, lalu baca dari tabel itu.
+
+8. BACKUP OTOMATIS SQLITE:
+   - Diatur di `agam.ini`: `backup_aktif`, `backup_db` (daftar file, dipisah koma), `backup_dir` (bawaan `backups`), `backup_jam`, `backup_menit`, `backup_simpan_hari` (bawaan 7).
+   - Manual: `agamtama backup`. Hasil: `backups/nama_YYYY-MM-DD.db`. Hanya SQLite; MySQL/MariaDB memakai `mysqldump`.
+
+9. PEMERIKSAAN SINTAKS OTOMATIS:
+   - `sintaks_ketat = 2`: seperti `--check` (sintaks + variabel tidak pernah diisi), disarankan untuk lokal; produksi pakai `1`.
+   - Bawaan `sintaks_ketat = 1` di `agam.ini`: skrip yang salah sintaks ditolak sebelum baris pertama dijalankan (`run`, web, cron, `sisipkan`). `0` = longgar seperti versi lama. `--check` selalu ketat.
+   - Fungsi yang didefinisikan di file `sisipkan` bisa dipanggil dari file pemanggil (setelah baris `sisipkan`).
+
+10. SINKRONISASI SATU ARAH (LOKAL -&gt; ONLINE) &amp; RETRY BACKUP:
+   - `agam.ini` lokal: `sync_aktif`, `sync_db` (SQLite), `sync_tabel`, `sync_url` (wajib https, kecuali 127.0.0.1), `sync_token`, `sync_menit` (bawaan 5). Manual: `agamtama sync`.
+   - Tabel lokal wajib punya `id TEXT PRIMARY KEY` (mis. `uuid_acak()`) dan `terkirim INTEGER DEFAULT 0`.
+   - Hanya baris baru (`terkirim=0`) yang dikirim; ubah/hapus TIDAK disinkronkan. Penerima: `contoh_sync/terima_sync.agam` (cek token, `INSERT OR IGNORE`, balas `SYNC_OK`).
+   - Backup yang gagal diulang tiap 10 menit sampai berhasil selama server hidup.
+
+11. PEMBAGIAN DATA CABANG &lt;-&gt; PUSAT:
+   - Transaksi dibuat di cabang dan naik ke pusat; master (users, role, item, vendor, customer) HANYA diubah di pusat dan turun ke cabang.
+   - `agam.ini` cabang: `sync_tabel` boleh beberapa tabel dipisah koma (header dulu, lalu detail), `master_url`, `master_tabel`. Token dan jadwal memakai `sync_token`, `sync_menit`; database `sync_db`.
+   - Nama tabel dikirim lewat header `X-Sync-Tabel`. Contoh penerima/pengirim: `contoh_sync/terima_sync.agam`, `contoh_sync/kirim_master.agam` (`respon raw db_semua_json(...)`).
+   - Master diganti utuh per tabel dalam satu transaksi; data kosong/rusak/kolom kurang ditolak dan data lama tetap dipakai. Ukuran per tabel dibatasi `max_url_resp_kb`.
+
+12. CACHE (RAM ATAU REDIS):
+   - `cache_simpan(kunci, nilai, detik)` (bawaan 60 detik; Map/List disimpan sebagai teks JSON), `cache_ambil(kunci)` (string, atau `null` bila tidak ada), `cache_hapus(kunci)`.
+   - `redis_host` kosong = cache di RAM engine (maks. 512 kunci, 1 MB per nilai, 64 MB total, hilang saat restart). Isi `redis_host`, `redis_port`, `redis_password` untuk memakai Redis (tanpa TLS).
+   - Selalu sediakan jalur hitung ulang dari database bila hasilnya `null`. Jangan memakai kunci dari input pengguna mentah-mentah.</pre>
         </div>
       </div>
     </section>

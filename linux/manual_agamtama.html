@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Manual Referensi Lengkap Agamtama Engine 3.6+ (CLI, MCP, Transpiler --ke-ino ESP32 &amp; Uno, Async Task, WebSocket, RAG, Retensi File &amp; SMTP)</title>
+<title>Manual Referensi Lengkap Agamtama Engine 3.6+ (CLI, Transpiler --ke-ino ESP32 &amp; Uno, Async Task, WebSocket, RAG, Retensi File &amp; SMTP)</title>
 <style>
   :root {
     --bg: #f8fafc;
@@ -212,31 +212,36 @@
   <a href="#async-task">11b. Async Task Non-Blocking</a>
   <a href="#ws">11c. WebSocket Real-Time (/ws)</a>
   <a href="#cron-iot">12. Cron Harian &amp; Integrasi IoT</a>
+  <a href="#produksi">12b. Keamanan &amp; Produksi</a>
+  <a href="#backup">12c. Backup Otomatis SQLite</a>
+  <a href="#sintaks">12d. Pemeriksaan Sintaks</a>
+  <a href="#sync">12e. Sinkronisasi Online</a>
+  <a href="#cache">12f. Cache &amp; Redis</a>
   <h3>Referensi Exhaustive</h3>
   <a href="#statement">13. Semua Perintah (Statement)</a>
   <a href="#builtin">14. Semua Fungsi Built-in</a>
   <a href="#keuangan-waktu">14b. Fixed-Point &amp; Waktu WIB</a>
   <a href="#util-smtp">14c. Retensi File Tanggal &amp; SMTP</a>
-  <a href="#ini">15. Konfigurasi agam.ini, Build &amp; Modul C</a>
+  <a href="#ini">15. Konfigurasi agam.ini, Build &amp; SSL</a>
   <a href="/">← Kembali ke Welcome</a>
 </nav>
 
 <main>
   <header class="top">
-    <h1>Manual Referensi Agamtama Engine 3.6+ (CLI, MCP, Transpiler --ke-ino ESP32 &amp; Arduino Uno, WebSocket, RAG, Retensi File &amp; SMTP)</h1>
-    <p>Dokumentasi lengkap CLI (<code>run</code>, <code>--check</code>, <code>--ke-ino</code>, <code>mcp</code>), transpiler AST <code>agam_iot_transpile.c</code> untuk <strong>ESP32</strong> &amp; <strong>Arduino Uno</strong>, endpoint <code>sensor_api.agam</code> + <code>sse_sensor.agam</code>, seluruh 30 file sumber modular C (termasuk <code>agam_data.c</code>, <code>agam_exec.c</code>, dan <code>agam_mcp.c</code>), perintah (<em>statement</em>), fungsi <em>built-in</em>, Bytecode VM, <strong>WebSocket RFC 6455</strong> (<code>agam_ws.c</code>), <strong>Async Task non-blocking</strong> (<code>agam_async_task.c</code>), fixed-point 64-bit, zona waktu <code>Asia/Jakarta</code> (WIB), SQLite3 WAL &amp; MySQL/MariaDB, Session/CSRF, HTTPS/TLS, <strong>RAG File/DB</strong> &amp; <strong>Dual-LLM</strong> (<code>agam_ai_analitik.c</code>), <strong>Retensi File Tanggal</strong>, dan <strong>SMTP Email</strong> (<code>agam_smtp.c</code>).</p>
+    <h1>Manual Referensi Agamtama Engine 3.6+ (CLI, Transpiler --ke-ino ESP32 &amp; Arduino Uno, WebSocket, RAG, Retensi File &amp; SMTP)</h1>
+    <p>Dokumentasi lengkap CLI (<code>run</code>, <code>--check</code>, <code>--ke-ino</code>, <code>mcp</code>), transpiler AST <code>agam_iot_transpile.c</code> untuk <strong>ESP32</strong> &amp; <strong>Arduino Uno</strong>, endpoint <code>sensor_api.agam</code> + <code>sse_sensor.agam</code>, seluruh perintah (<em>statement</em>), fungsi <em>built-in</em>, Bytecode VM, <strong>WebSocket RFC 6455</strong> (<code>agam_ws.c</code>), <strong>Async Task non-blocking</strong> (<code>agam_async_task.c</code>), fixed-point 64-bit, zona waktu <code>Asia/Jakarta</code> (WIB), SQLite3 WAL &amp; MySQL/MariaDB, Session/CSRF, HTTPS/TLS, <strong>RAG File/DB</strong> &amp; <strong>Dual-LLM</strong> (<code>agam_ai_analitik.c</code>), <strong>Retensi File Tanggal</strong>, dan <strong>SMTP Email</strong> (<code>agam_smtp.c</code>).</p>
     <a class="back-link" href="/">← Kembali ke Halaman Utama (index.html)</a>
   </header>
 
   <section id="cli-ino">
     <h2>0. CLI &amp; Transpiler AST IoT (<code>--ke-ino</code>) <span class="badge-new">Baru</span></h2>
-    <p>Modul <code>agam_iot_transpile.c</code> mengonversi skrip <code>.agam</code> dengan fungsi <code>setup()</code> dan <code>loop()</code> menjadi sketsa <code>.ino</code> melalui AST/analisis <em>scope</em> (auto-lift variabel lintas-blok, pemetaan <em>builtin</em> IoT, dan <em>hook</em> <code>kirim_sensor</code> / <code>post_sensor</code>).</p>
+    <p>Modul <code>agam_iot_transpile.c</code> mengonversi skrip <code>.agam</code> dengan fungsi <code>setup()</code> dan <code>loop()</code> menjadi sketsa <code>.ino</code> melalui AST/analisis <em>scope</em> (auto-lift variabel lintas-blok, pemetaan <em>builtin</em> IoT, dan *hook* <code>kirim_sensor</code> / <code>post_sensor</code>).</p>
 <pre>agamtama.exe run tes_cli.agam
 agamtama.exe --check tes_sensor.agam
 agamtama.exe run tes_cli.agam --json
 agamtama.exe --ke-ino tes_sensor.agam --target esp32 -o hasil.ino
 agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
-    <div class="note"><strong>Perhatian:</strong> <code>--check</code> ikut <em>menjalankan</em> skrip, sehingga database atau jaringan bisa berubah. <code>--json</code> hanya berlaku sebagai opsi <code>run</code>.</div>
+    <div class="note"><strong>Perhatian:</strong> <code>--check</code> hanya mengompilasi, <em>tidak</em> menjalankan skrip. File <code>sisipkan</code> tidak diperiksa, <code>--check</code> melaporkan blok/kurung/string yang tidak ditutup dan fungsi tak dikenal beserta nomor baris; juga variabel yang tidak pernah diisi (kecuali pada file yang memakai sisipkan), beberapa kesalahan sekaligus. <code>--json</code> hanya berlaku sebagai opsi <code>run</code>.</div>
     <table>
       <thead>
         <tr>
@@ -269,7 +274,7 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
   </section>
 
   <section id="mcp">
-    <h2>0b. MCP: Menghubungkan Asisten AI (<code>agam_mcp.c</code>) <span class="badge-new">Baru</span></h2>
+    <h2>0b. MCP: Menghubungkan Asisten AI <span class="badge-new">Baru</span></h2>
     <p><code>agamtama mcp [folder_proyek]</code> menjalankan server MCP lewat stdio (folder bawaan: <code>proyek_agam</code>). Aplikasi AI yang mendukung MCP memanggilnya sendiri.</p>
 <pre>{
   "mcpServers": {
@@ -357,7 +362,7 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
           <td>Mendeklarasikan variabel tetap/konstanta (mengubahnya akan memicu runtime error).</td>
         </tr>
         <tr>
-          <td><code>var x as int maks 100 = 10</code><br>(juga valid: <code>int n = 4</code>, <code>float f = 2.5</code>, <code>string s = ""</code>, <code>var s as string = "abc"</code>, <code>string z maks 10 = "hai"</code>)</td>
+          <td><code>var x as int maks 100 = 10</code><br>(juga valid: <code>int n = 4</code>, <code>float f = 2.5</code>, <code>string s = ""</code>, <code>var s as string = "abc"</code>, <code>var z as string maks 10 = "hai"</code>)</td>
           <td>Anotasi tipe opsional (<code>int</code>, <code>float</code>, <code>string</code>) dan batas panjang string <code>maks</code>.</td>
         </tr>
         <tr>
@@ -440,6 +445,11 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
   <section id="database">
     <h2>9. Database SQLite3 &amp; MySQL / MariaDB</h2>
     <p>Mendukung SQLite3 (WAL + <code>busy_timeout</code> + <em>single-writer lock</em>) dan MySQL/MariaDB via <code>mysql_buka</code> / <code>db_buka</code>, <code>db_jalan</code>, <code>db_jalan_param</code>, <code>db_kueri</code>, <code>db_kueri_param</code>, <code>db_baris</code>, <code>db_ambil</code>, <code>db_semua_json</code>, serta transaksi atomik.</p>
+    <p><strong>Data besar:</strong> data yang disimpan skrip tetap memakan RAM sampai request selesai, jadi ambil data per halaman, hitung rekap di database, dan buat index.</p>
+<pre>db_buka "data.db"
+sql = "SELECT id, nama FROM karyawan ORDER BY id LIMIT 50 OFFSET ?"
+cetak db_semua_json(sql, 0)</pre>
+    <p>Untuk rekap besar (mis. absensi tahunan), isi tabel ringkasan lewat cron lalu baca dari tabel itu. Buat index sesuai filter, mis. <code>(bulan, karyawan_id)</code>.</p>
   </section>
 
   <section id="analitik">
@@ -456,7 +466,7 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
 
   <section id="sse">
     <h2>11. Real-Time Server-Sent Events (SSE), HTTPS &amp; File Log Watcher</h2>
-    <p>Gunakan <code>siarkan</code>, <code>siarkan_event</code>, <code>/events?channel=...</code>, serta <code>sensor_api.agam</code> (<code>POST /api/sensor</code> -&gt; SQLite WAL <code>log_sensor</code> &amp; <code>sse_antrean</code>) + <code>sse_sensor.agam</code> (<code>GET /sse/sensor</code> -&gt; <code>EventSource</code> + <code>: ping\n\n</code>).</p>
+    <p>Gunakan <code>siarkan</code>, <code>siarkan_event</code>, <code>/events?channel=...</code>, serta <code>sensor_api.agam</code> (<code>POST /api/sensor</code> -> SQLite WAL <code>log_sensor</code> &amp; <code>sse_antrean</code>) + <code>sse_sensor.agam</code> (<code>GET /sse/sensor</code> -> <code>EventSource</code> + <code>: ping\n\n</code>).</p>
   </section>
 
   <section id="async-task">
@@ -467,11 +477,79 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
   <section id="ws">
     <h2>11c. WebSocket Real-Time (<code>/ws</code>) <span class="badge-new">Baru</span></h2>
     <p>Endpoint <code>/ws</code> (RFC 6455, <code>ws://</code> &amp; <code>wss://</code>) dengan fungsi <code>ws_siarkan</code> dan <code>ws_kirim_event</code>.</p>
+    <p>Bawaan <strong>mati</strong>. Aktifkan dengan <code>ws_aktif = 1</code>. <code>Origin</code> browser harus sama dengan host atau terdaftar di <code>cors_allowed_origins</code>. <code>/ws</code> tidak memiliki autentikasi pengguna, jadi jangan menyiarkan data rahasia.</p>
   </section>
 
   <section id="cron-iot">
     <h2>12. Penjadwal Harian (Cron) &amp; Integrasi IoT (ESP32 &amp; Arduino Uno)</h2>
     <p>Gunakan <code>agamtama.exe --ke-ino</code> untuk menghasilkan sketsa <code>.ino</code> (ESP32 dengan <code>agam_post_sensor</code> ke <code>/api/sensor</code>, atau Arduino Uno tanpa blok jaringan).</p>
+    <p>Cron diatur lewat <code>cron_aktif</code>, <code>cron_jam</code>, <code>cron_menit</code>, dan <code>cron_script</code>. File <code>cron_script</code> tidak bisa dipanggil lewat URL (404).</p>
+  </section>
+
+  <section id="produksi">
+    <h2>12b. Keamanan &amp; Produksi <span class="badge-new">Baru</span></h2>
+    <p><code>jalankan_program(perintah)</code> mengembalikan output program; <code>buka_program(perintah)</code> membuka program. Dari CLI/cron cukup <code>exec_aktif = 1</code>. Dari web juga perlu <code>exec_web = 1</code> dan akses lokal. Jangan menempelkan input pengguna ke perintah.</p>
+    <ul>
+      <li><code>exec_aktif = 0</code>, <code>exec_web = 0</code>: bawaan aman. <code>exec_web = 1</code> hanya untuk coba di lokal.</li>
+      <li><code>trust_proxy = 1</code>: hanya jika di belakang nginx/Caddy di mesin yang sama. IP klien diambil dari <code>X-Forwarded-For</code>; <code>X-Real-IP</code> tidak dibaca.</li>
+      <li><code>ws_aktif = 0</code>: isi 1 bila memakai WebSocket.</li>
+      <li><code>debug_error = 0</code>, <code>url_allow_private = 0</code>, <code>csp</code> kosong (ketat), dan user database bukan root.</li>
+    </ul>
+    <p>Konfigurasi nginx:</p>
+<pre>proxy_set_header Host $host;
+proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;</pre>
+  </section>
+
+  <section id="backup">
+    <h2>12c. Backup Otomatis SQLite <span class="badge-new">Baru</span></h2>
+<pre>backup_aktif = 1
+backup_db = data.db,absen.db
+backup_dir = backups
+backup_jam = 1
+backup_menit = 0
+backup_simpan_hari = 7</pre>
+    <p>Server membuat <code>backups/nama_YYYY-MM-DD.db</code> sekali sehari. Jika server mati pada jam itu, backup dijalankan saat server hidup lagi. Tes manual: <code>agamtama backup</code>.</p>
+    <p>Jangan taruh <code>backup_dir</code> di dalam <code>public</code>, dan salin hasilnya ke mesin lain. Untuk memulihkan: hentikan server, ganti file database dengan file backup, lalu hapus file <code>-wal</code> dan <code>-shm</code> lama. MySQL/MariaDB memakai <code>mysqldump</code>.</p>
+  </section>
+
+  <section id="sintaks">
+    <h2>12d. Pemeriksaan Sintaks Otomatis <span class="badge-new">Baru</span></h2>
+    <p>Bawaan <code>sintaks_ketat = 1</code>: skrip yang salah sintaks ditolak sebelum dijalankan, baik lewat <code>run</code>, web, cron, maupun <code>sisipkan</code>. Isi <code>0</code> untuk perilaku longgar seperti versi lama. Isi <code>2</code> agar saat dijalankan juga memeriksa variabel yang tidak pernah diisi (disarankan untuk lokal). Detail error tampil di web hanya jika <code>debug_error = 1</code>.</p>
+    <p>Fungsi yang didefinisikan di file <code>sisipkan</code> bisa dipanggil dari file pemanggil, setelah baris <code>sisipkan</code>.</p>
+  </section>
+
+  <section id="sync">
+    <h2>12e. Sinkronisasi Satu Arah (Lokal ke Online) <span class="badge-new">Baru</span></h2>
+<pre>sync_aktif = 1
+sync_db = absen.db
+sync_tabel = absen
+sync_url = https://server-anda/terima_sync.agam
+sync_token = token-rahasia-yang-panjang
+sync_menit = 5</pre>
+    <p>Tabel lokal:</p>
+<pre>CREATE TABLE absen (id TEXT PRIMARY KEY, karyawan_id INTEGER, waktu TEXT, status TEXT, terkirim INTEGER DEFAULT 0);</pre>
+    <p>Taruh <code>contoh_sync/terima_sync.agam</code> di server online dan samakan tokennya. Tes manual: <code>agamtama sync</code>. Saat offline data tetap tersimpan lokal dan dikirim pada jadwal berikutnya. Perubahan dan penghapusan data tidak disinkronkan.</p>
+    <h3>Master dari pusat ke cabang</h3>
+<pre>sync_tabel = penjualan,penjualan_detail
+master_url = https://server-anda/kirim_master.agam
+master_tabel = users,role,item,vendor,customer</pre>
+    <p>Master hanya diubah di pusat. Setiap tabel master di cabang diganti utuh dengan data pusat; data kosong, rusak, atau kolomnya kurang akan ditolak. Ukuran per tabel dibatasi <code>max_url_resp_kb</code>. Contoh pengirim: <code>contoh_sync/kirim_master.agam</code>.</p>
+    <p>Backup yang gagal diulang tiap 10 menit sampai berhasil selama server hidup.</p>
+  </section>
+
+  <section id="cache">
+    <h2>12f. Cache &amp; Redis <span class="badge-new">Baru</span></h2>
+<pre>var data = cache_ambil("rekap:2026-12")
+if data == null then
+  db_buka "data.db"
+  data = db_semua_json("SELECT status, COUNT(*) AS jml FROM absen GROUP BY status")
+  cache_simpan("rekap:2026-12", data, 300)
+end
+respon raw data</pre>
+    <p><code>cache_hapus(kunci)</code> dipakai setelah data berubah. Tanpa pengaturan, cache ada di RAM engine (maks. 512 kunci, 1 MB per nilai, 64 MB total, hilang saat restart). Untuk Redis (tanpa TLS):</p>
+<pre>redis_host = 127.0.0.1
+redis_port = 6379
+redis_password = isi-password</pre>
   </section>
 
   <section id="statement">
@@ -495,17 +573,16 @@ agamtama.exe --ke-ino tes_uno.agam --target arduino -o hasil_uno.ino</pre>
   </section>
 
   <section id="ini">
-    <h2>15. Konfigurasi Server (<code>agam.ini</code>), Build &amp; Daftar 30 File Sumber</h2>
-    <p>Perintah kompilasi Windows (TDM-GCC) dengan seluruh modul C terbaru dari <code>agamtama_source_code.zip</code> (termasuk <code>agam_data.c</code>, <code>agam_exec.c</code>, dan <code>agam_mcp.c</code>):</p>
+    <h2>15. Konfigurasi Server (<code>agam.ini</code>), Build &amp; Hot-Reload</h2>
 <pre>gcc -O2 -Wall -D_WIN32_WINNT=0x0601 -DAGAM_ENABLE_SSL -DAGAM_ENABLE_MYSQL ^
   -Iopenssl-4.1.0/include ^
   -I"C:\TDM-GCC-64_v2\proyek 01\proyek\agamtama 4.1\linux_port\curl-main\include" ^
   -I"C:\TDM-GCC-64_v2\proyek 01\proyek\mysql-connector-c\include" ^
-  main.c agam_core.c agam_crypto_sess.c agam_data.c agam_db.c agam_exec.c agam_http_net.c agam_ai_analitik.c ^
-  agam_compiler.c agam_vm.c agam_async_task.c agam_smtp.c agam_ws.c agam_iot_transpile.c agam_mcp.c sqlite3.o zlib_stub.c "curl-main\lib\libcurl.dll.a" ^
+  main.c agam_core.c agam_crypto_sess.c agam_db.c agam_http_net.c agam_ai_analitik.c ^
+  agam_compiler.c agam_vm.c agam_async_task.c agam_smtp.c agam_ws.c agam_iot_transpile.c agam_mcp.c agam_exec.c sqlite3.o zlib_stub.c "curl-main\lib\libcurl.dll.a" ^
   -Lopenssl-4.1.0/lib -L"C:\TDM-GCC-64_v2\proyek 01\proyek\mysql-connector-c\lib" ^
   -lssl -lcrypto -lmysql -lcrypt32 -lws2_32 -lwinhttp -lbcrypt -o agamtama.exe</pre>
-    <p>Struktur arsip <code>agamtama_source_code.zip</code> (30 file, 592.360 byte): <code>agam.ini</code>, <code>main.c</code>, <code>agam_core.{c,h}</code>, <code>agam_compiler.{c,h}</code>, <code>agam_vm.{c,h}</code>, <code>agam_data.{c,h}</code>, <code>agam_exec.{c,h}</code>, <code>agam_db.{c,h}</code>, <code>agam_crypto_sess.{c,h}</code>, <code>agam_http_net.{c,h}</code>, <code>agam_ws.{c,h}</code>, <code>agam_smtp.{c,h}</code>, <code>agam_async_task.{c,h}</code>, <code>agam_iot_transpile.{c,h}</code>, <code>agam_ai_analitik.{c,h}</code>, dan <code>agam_mcp.{c,h}</code>.</p>
+    <p>Linux: <code>make</code> atau <code>make lite</code>. Build lite tetap membutuhkan SQLite, OpenSSL, libcurl, dan zlib.</p>
   </section>
 </main>
 
