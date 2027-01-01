@@ -247,6 +247,8 @@ typedef struct {
     int exec_aktif;
     int exec_web;      /* 1 = izinkan exec dari permintaan web lokal */
     int trust_proxy;   /* 1 = percaya X-Forwarded-For dari proxy lokal */
+    int ws_wajib_login; /* 1 = /ws hanya untuk sesi yang punya "ws_ok" */
+    int kompresi;      /* 0 = mati, 1 = file statis, 2 = statis + halaman .agam */
     int ws_aktif;      /* 1 = aktifkan /ws */
     int ssl_enable;
     char ssl_cert[256];

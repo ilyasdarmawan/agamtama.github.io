@@ -29,6 +29,7 @@ SRCS = main.c \
 
 ifeq ($(USE_ZLIB_STUB),1)
 	SRCS += zlib_stub.c
+	CFLAGS += -DAGAM_TANPA_ZLIB
 else
 	LDLIBS += -lz
 endif

@@ -519,6 +519,7 @@ typedef struct {
     int err;
     LoopContext loops[AGAM_MAX_LOOP_DEPTH];
     int loop_depth;
+    int kedalaman;              /* pengaman rekursi parser */
     int dalam_kurung;           /* > 0: baris baru diabaikan */
     AgamTokenType penutup;      /* token yang mengakhiri blok terakhir */
     AgamTokenType penutup_kata; /* kata setelah "end", bila ada */
@@ -526,7 +527,7 @@ typedef struct {
 
 /* Hanya aktif saat --check. Saat dijalankan, parser tetap longgar seperti sebelumnya. */
 static void salah(Compiler *c, int line, const char *msg) {
-    if (!c->ctx || !c->ctx->check_ketat) return;
+    if (!c->ctx || !c->ctx->check_ketat || (line <= 0 && c->ctx->check_msg[0])) return;
     /* parsing diteruskan supaya beberapa kesalahan terlapor sekaligus (satu per baris) */
     {
         char tanda[32];
@@ -600,7 +601,28 @@ static void comp_postfix(Compiler *c) {
     }
 }
 
+#define AGAM_MAKS_SARANG 200
+
+/* Sarang terlalu dalam akan menghabiskan stack C. Hentikan kompilasi dengan pesan. */
+static int terlalu_dalam(Compiler *c) {
+    if (c->kedalaman < AGAM_MAKS_SARANG) return 0;
+    salah(c, c->cur.line, "kurung atau blok bersarang terlalu dalam");
+    c->err = 1;
+    free_token(&c->cur);
+    memset(&c->cur, 0, sizeof(c->cur));
+    c->cur.type = TOK_EOF; /* semua loop parser berhenti */
+    return 1;
+}
+
+static void comp_primary_isi(Compiler *c);
 static void comp_primary(Compiler *c) {
+    if (terlalu_dalam(c)) return;
+    c->kedalaman++;
+    comp_primary_isi(c);
+    c->kedalaman--;
+}
+
+static void comp_primary_isi(Compiler *c) {
     Token t = c->cur;
     int ln = t.line;
 
@@ -834,7 +856,16 @@ static void comp_expr(Compiler *c) {
     comp_or(c);
 }
 
+static void comp_stmt_list_isi(Compiler *c, int stop_on_else, int stop_on_next, int *saw_else);
 static void comp_stmt_list(Compiler *c, int stop_on_else, int stop_on_next, int *saw_else) {
+    if (saw_else) *saw_else = 0;
+    if (terlalu_dalam(c)) return;
+    c->kedalaman++;
+    comp_stmt_list_isi(c, stop_on_else, stop_on_next, saw_else);
+    c->kedalaman--;
+}
+
+static void comp_stmt_list_isi(Compiler *c, int stop_on_else, int stop_on_next, int *saw_else) {
     if (saw_else) *saw_else = 0;
     c->penutup = TOK_EOF;
     while (!c->err && c->cur.type != TOK_EOF) {

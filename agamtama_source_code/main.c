@@ -14,6 +14,9 @@
 #include <signal.h>
 #include "agam_ws.h"
 #include "agam_db.h"
+#ifndef AGAM_TANPA_ZLIB
+#include <zlib.h>
+#endif
 
 #ifdef _WIN32
   #include <ws2tcpip.h>
@@ -438,6 +441,68 @@ static int resolve_file_di_public(const char *rel, char *resolved_out, size_t ca
     return 1;
 }
 
+/* --- KOMPRESI GZIP --- */
+#define AGAM_GZIP_MIN 1024
+#define AGAM_GZIP_MAKS (8 * 1024 * 1024)
+
+/* Teks saja: gambar, video, font woff, dan arsip sudah terkompresi. */
+static int mime_bisa_gzip(const char *m) {
+    return strncmp(m, "text/", 5) == 0 || strncmp(m, "application/json", 16) == 0 ||
+           strncmp(m, "application/javascript", 22) == 0 || strncmp(m, "application/xml", 15) == 0 ||
+           strncmp(m, "image/svg+xml", 13) == 0;
+}
+
+static int klien_terima_gzip(const AgamContext *ctx) {
+    char ae[256] = "";
+    const char *p, *q;
+    ambil_header_val(ctx->req_buf, "Accept-Encoding", ae, sizeof(ae));
+    p = strstr(ae, "gzip");
+    if (!p) return 0;
+    for (q = p + 4; *q == ' '; q++) {}
+    if (*q != ';') return 1;
+    for (q++; *q == ' '; q++) {}
+    return !(q[0] == 'q' && q[1] == '=' && atof(q + 2) <= 0.0); /* gzip;q=0 = menolak */
+}
+
+static int layak_gzip(const AgamContext *ctx, const char *mime, long long n, int tingkat) {
+    AgamIniConfig cfg;
+#ifdef AGAM_TANPA_ZLIB
+    return 0;
+#endif
+    agam_get_config_snapshot(&cfg);
+    return cfg.kompresi >= tingkat && n >= AGAM_GZIP_MIN && n <= AGAM_GZIP_MAKS &&
+           mime_bisa_gzip(mime) && klien_terima_gzip(ctx);
+}
+
+/* Mengembalikan buffer malloc, atau NULL bila gagal / hasilnya tidak lebih kecil. */
+static char *gzip_buat(const char *data, int n, int *hasil_n) {
+#ifdef AGAM_TANPA_ZLIB
+    (void)data; (void)n; (void)hasil_n;
+    return NULL;
+#else
+    z_stream z;
+    uLong cap;
+    char *out;
+    memset(&z, 0, sizeof(z));
+    if (deflateInit2(&z, 6, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) return NULL;
+    cap = deflateBound(&z, (uLong)n) + 32;
+    out = (char *)malloc(cap);
+    if (!out) { deflateEnd(&z); return NULL; }
+    z.next_in = (Bytef *)data;
+    z.avail_in = (uInt)n;
+    z.next_out = (Bytef *)out;
+    z.avail_out = (uInt)cap;
+    if (deflate(&z, Z_FINISH) != Z_STREAM_END || z.total_out >= (uLong)n) {
+        deflateEnd(&z);
+        free(out);
+        return NULL;
+    }
+    *hasil_n = (int)z.total_out;
+    deflateEnd(&z);
+    return out;
+#endif
+}
+
 static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
     char resolved[AGAM_MAX_PATH];
     const char *mime = NULL;
@@ -447,6 +512,8 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
     long long start = 0, end = -1, len;
     int status = 200;
     FILE *f;
+    char *gz = NULL;
+    int pakai_gz = 0, gz_n = 0;
 
     if (!resolve_file_di_public(rel, resolved, sizeof(resolved), &mime)) return 0;
     if (!agam_is_regular_file(resolved)) return 0;
@@ -455,6 +522,9 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
     snprintf(etag, sizeof(etag), "\"%llx-%llx\"", (unsigned long long)fsize, (unsigned long long)fmtime);
     ambil_header_val(ctx->req_buf, "If-None-Match", inm, sizeof(inm));
     ambil_header_val(ctx->req_buf, "Range", range, sizeof(range));
+    pakai_gz = !range[0] && layak_gzip(ctx, mime, (long long)fsize, 1);
+    if (pakai_gz)
+        snprintf(etag, sizeof(etag), "\"%llx-%llx-gz\"", (unsigned long long)fsize, (unsigned long long)fmtime);
 
     if (inm[0] && strstr(inm, etag)) {
         status = 304;
@@ -488,6 +558,17 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
         ? "public, max-age=3600"
         : "no-cache";
 
+    if (pakai_gz && status == 200 && (f = fopen(resolved, "rb")) != NULL) {
+        char *isi = (char *)malloc((size_t)fsize);
+        if (isi && fread(isi, 1, (size_t)fsize, f) == (size_t)fsize) gz = gzip_buat(isi, (int)fsize, &gz_n);
+        free(isi);
+        fclose(f);
+        if (gz) len = gz_n;
+    }
+    if (gz) snprintf(extra, sizeof(extra), "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n");
+    else if (mime_bisa_gzip(mime) && status != 206 && status != 416)
+        snprintf(extra, sizeof(extra), "Vary: Accept-Encoding\r\n");
+
     bangun_csp(csp_hdr, sizeof(csp_hdr));
     bangun_header_cors(ctx, cors_hdr, sizeof(cors_hdr));
     snprintf(hdr, sizeof(hdr),
@@ -506,6 +587,12 @@ static int kirim_file_statis(AgamConn *c, AgamContext *ctx, const char *rel) {
         status, teks_status_http(status), mime, etag, cache_ctl,
         csp_hdr, hsts, cors_hdr, extra, (long long)len);
     conn_send(c, hdr, (int)strlen(hdr));
+
+    if (gz) {
+        if (!ctx->is_head_request) conn_send(c, gz, gz_n);
+        free(gz);
+        return 1;
+    }
 
     if (len > 0 && !ctx->is_head_request) {
         char buf[131072];
@@ -1116,14 +1203,24 @@ static void kirim_respons_http(AgamConn *c, const AgamContext *ctx) {
         return;
     }
 
+    char *gz = NULL;
+    int gz_n = 0;
+    if (status == 200 && layak_gzip(ctx, ctype, body_len, 2) && !strstr(ctx->custom_headers, "Content-Encoding") &&
+        (gz = gzip_buat(body_ptr, body_len, &gz_n)) != NULL) {
+        body_ptr = gz;
+        body_len = gz_n;
+    }
+
     snprintf(header, sizeof(header),
         "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: SAMEORIGIN\r\n"
         "Referrer-Policy: strict-origin-when-cross-origin\r\nPermissions-Policy: geolocation=(), microphone=(), camera=()\r\n"
-        "%s%s%s%s%sContent-Length: %d\r\nConnection: close\r\n\r\n",
-        status, teks_status_http(status), ctype, csp_hdr, hsts_hdr, cors_hdr, ctx->set_cookie_header, ctx->custom_headers, body_len);
+        "%s%s%s%s%s%sContent-Length: %d\r\nConnection: close\r\n\r\n",
+        status, teks_status_http(status), ctype, csp_hdr, hsts_hdr, cors_hdr, ctx->set_cookie_header, ctx->custom_headers,
+        gz ? "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n" : "", body_len);
 
     conn_send(c, header, (int)strlen(header));
     if (body_len > 0 && !ctx->is_head_request) conn_send(c, body_ptr, body_len);
+    free(gz);
 }
 
 static int ambil_content_length(const char *headers, int max_allowed) {
@@ -1320,7 +1417,18 @@ static int skrip_privat(const char *rel) {
     agam_get_config_snapshot(&cfg);
     if (!path_aman_di_dalam_root(rel, NULL, a, sizeof(a))) return 0;
     if (!path_aman_di_dalam_root(cfg.cron_script, NULL, b, sizeof(b))) return 0;
-    return agam_stricmp(a, b) == 0;
+    if (agam_stricmp(a, b) == 0) return 1;
+    {
+        /* folder pengembangan tidak boleh dipanggil dari web */
+        static const char *const folder[] = { "tests", "contoh_sync", "deploy" };
+        size_t i, n;
+        for (i = 0; i < sizeof(folder) / sizeof(folder[0]); i++) {
+            if (!path_aman_di_dalam_root(folder[i], NULL, b, sizeof(b))) continue;
+            n = strlen(b);
+            if (agam_strnicmp(a, b, n) == 0 && (a[n] == '/' || a[n] == '\\')) return 1;
+        }
+    }
+    return 0;
 }
 
 static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam) {
@@ -1389,6 +1497,15 @@ static AgamThreadRet AGAM_THREAD_CALL tangani_klien_thread(AgamThreadArg lpParam
                                !origin_diizinkan(origin, wcfg.cors_allowed_origins))) {
             kirim_error_sederhana(c, 403, "WebSocket tidak diizinkan");
             agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
+        }
+        if (wcfg.ws_wajib_login) {
+            char sid[128] = "", izin[8] = "";
+            ambil_cookie_val(ctx->req_buf, "AGAM_SESSID", sid, sizeof(sid));
+            if (sid[0]) session_get_helper(ctx, "ws_ok", izin, sizeof(izin));
+            if (strcmp(izin, "1") != 0) {
+                kirim_error_sederhana(c, 403, "Login diperlukan");
+                agam_ctx_destroy(ctx); conn_tutup(c); worker_keluar(c); return AGAM_THREAD_RET(0);
+            }
         }
         if (agam_ws_handshake(c, ws_conn_send_cb, ctx->req_buf)) {
             agam_ws_serve_client(

@@ -26,6 +26,8 @@ AgamIniConfig g_ini = {
     .backup_simpan_hari = 7,
     .backup_dir = "backups",
     .sync_menit = 5,
+    .kompresi = 2,
+    .ws_wajib_login = 1,
     .redis_port = 6379,
     .ssl_enable = 0,
     .ssl_cert = "cert.pem",
@@ -498,7 +500,18 @@ char *escape_json_arena(AgamArena *ar, const char *src) {
 }
 
 
+static const char *val_to_json_arena_isi(AgamArena *ar, const AgamValue *v);
 const char *val_to_json_arena(AgamArena *ar, const AgamValue *v) {
+    static __thread int dalam = 0; /* List/Map yang sangat dalam atau berisi dirinya sendiri */
+    const char *hasil;
+    if (dalam >= 64) return "null";
+    dalam++;
+    hasil = val_to_json_arena_isi(ar, v);
+    dalam--;
+    return hasil;
+}
+
+static const char *val_to_json_arena_isi(AgamArena *ar, const AgamValue *v) {
     if (!v || v->kind == VAL_NIL) return "null";
     switch (v->kind) {
         case VAL_INT: {
@@ -579,7 +592,18 @@ const char *val_to_json_arena(AgamArena *ar, const AgamValue *v) {
     }
 }
 
+static const char *val_to_cstr_arena_isi(AgamArena *ar, const AgamValue *v);
 const char *val_to_cstr_arena(AgamArena *ar, const AgamValue *v) {
+    static __thread int dalam = 0; /* List/Map yang sangat dalam atau berisi dirinya sendiri */
+    const char *hasil;
+    if (dalam >= 64) return "";
+    dalam++;
+    hasil = val_to_cstr_arena_isi(ar, v);
+    dalam--;
+    return hasil;
+}
+
+static const char *val_to_cstr_arena_isi(AgamArena *ar, const AgamValue *v) {
     if (!v || v->kind == VAL_NIL) return "";
     switch (v->kind) {
         case VAL_INT: {
@@ -1052,6 +1076,11 @@ void muat_konfigurasi_ini(const char *path, AgamIniConfig *out_cfg) {
             g_ini.exec_web = (atoi(eq + 1) == 1) ? 1 : 0;
         } else if (strcmp(line, "trust_proxy") == 0) {
             g_ini.trust_proxy = (atoi(eq + 1) == 1) ? 1 : 0;
+        } else if (strcmp(line, "ws_wajib_login") == 0) {
+            g_ini.ws_wajib_login = (atoi(eq + 1) != 0) ? 1 : 0;
+        } else if (strcmp(line, "kompresi") == 0) {
+            int v = atoi(eq + 1);
+            if (v >= 0 && v <= 2) g_ini.kompresi = v;
         } else if (strcmp(line, "ws_aktif") == 0) {
             g_ini.ws_aktif = (atoi(eq + 1) == 1) ? 1 : 0;
         } else if (strcmp(line, "backup_aktif") == 0) {
