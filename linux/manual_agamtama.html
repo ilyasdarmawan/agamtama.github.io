@@ -477,7 +477,7 @@ cetak db_semua_json(sql, 0)</pre>
   <section id="ws">
     <h2>11c. WebSocket Real-Time (<code>/ws</code>) <span class="badge-new">Baru</span></h2>
     <p>Endpoint <code>/ws</code> (RFC 6455, <code>ws://</code> &amp; <code>wss://</code>) dengan fungsi <code>ws_siarkan</code> dan <code>ws_kirim_event</code>.</p>
-    <p>Bawaan <strong>mati</strong>. Aktifkan dengan <code>ws_aktif = 1</code>. <code>Origin</code> browser harus sama dengan host atau terdaftar di <code>cors_allowed_origins</code>. <code>/ws</code> tidak memiliki autentikasi pengguna, jadi jangan menyiarkan data rahasia.</p>
+    <p>Bawaan <strong>mati</strong>. Aktifkan dengan <code>ws_aktif = 1</code>. <code>Origin</code> browser harus sama dengan host atau terdaftar di <code>cors_allowed_origins</code>. Bawaan <code>ws_wajib_login = 1</code>: skrip login harus menjalankan <code>session_set "ws_ok" "1"</code>. Semua pengguna yang login menerima siaran yang sama.</p>
   </section>
 
   <section id="cron-iot">
@@ -550,6 +550,12 @@ respon raw data</pre>
 <pre>redis_host = 127.0.0.1
 redis_port = 6379
 redis_password = isi-password</pre>
+  </section>
+
+  <section id="gzip">
+    <h2>12g. Kompresi Gzip <span class="badge-new">Baru</span></h2>
+<pre>kompresi = 2   ; 0 = mati, 1 = file di public, 2 = juga halaman .agam</pre>
+    <p>Berlaku untuk teks (HTML, CSS, JS, JSON, SVG) minimal 1 KB bila browser mendukung. Gambar tidak dikompresi ulang. Windows membutuhkan <code>libz.a</code> dan <code>zlib.h</code>.</p>
   </section>
 
   <section id="statement">

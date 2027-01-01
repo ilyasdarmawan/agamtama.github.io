@@ -790,7 +790,16 @@ Patuhi aturan sintaks, CLI, dan runtime berikut secara ketat—JANGAN mengarang 
 12. CACHE (RAM ATAU REDIS):
    - `cache_simpan(kunci, nilai, detik)` (bawaan 60 detik; Map/List disimpan sebagai teks JSON), `cache_ambil(kunci)` (string, atau `null` bila tidak ada), `cache_hapus(kunci)`.
    - `redis_host` kosong = cache di RAM engine (maks. 512 kunci, 1 MB per nilai, 64 MB total, hilang saat restart). Isi `redis_host`, `redis_port`, `redis_password` untuk memakai Redis (tanpa TLS).
-   - Selalu sediakan jalur hitung ulang dari database bila hasilnya `null`. Jangan memakai kunci dari input pengguna mentah-mentah.</pre>
+   - Selalu sediakan jalur hitung ulang dari database bila hasilnya `null`. Jangan memakai kunci dari input pengguna mentah-mentah.
+
+13. PENGERASAN:
+   - `/ws` (bila `ws_aktif = 1`) bawaan `ws_wajib_login = 1`: skrip login harus menjalankan `session_set "ws_ok" "1"`; logout memakai `session_clear`.
+   - Folder `tests/`, `contoh_sync/`, `deploy/` tidak bisa dipanggil lewat URL.
+   - Contoh sinkronisasi memakai satu token per cabang. Parser membatasi sarang 200 tingkat.
+   - Contoh systemd dan nginx ada di folder `deploy/`.
+
+14. KOMPRESI GZIP:
+   - `kompresi` di `agam.ini`: `0` mati, `1` HTML/CSS/JS di `public/`, `2` (bawaan) juga halaman `.agam`. Hanya teks minimal 1 KB, bila browser mengirim `Accept-Encoding: gzip`.</pre>
         </div>
       </div>
     </section>
